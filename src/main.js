@@ -56,6 +56,7 @@ input.onAction = (pos) => {
     input.consumeDash();
     if (id && id.startsWith('card')) pick(Number(id.slice(4)));
     else if (id === 'reroll' && reroll(app.sim)) drain();
+    else if (id === 'quit') { app.state = 'title'; sfxEvent({ type: 'ui' }); } // abandon : la partie n'est pas comptée
     return;
   }
   if (inSoundZone(pos)) { audioToggle(); return; }
@@ -72,12 +73,13 @@ input.onAction = (pos) => {
     else if (id && id.startsWith('buyskin:')) { if (purchaseSkin(id.slice(8))) sfxEvent({ type: 'reward' }); }
     else if (id && id.startsWith('claim:')) { if (claimPass(Number(id.slice(6)))) sfxEvent({ type: 'reward' }); }
   } else if (app.state === 'over' && app.overT > RETRY_LOCK) {
-    if (id === 'shop' || id === 'pass') open(id); else startRun();
+    if (id === 'shop' || id === 'pass') open(id); else if (id === 'menu') { app.state = 'title'; sfxEvent({ type: 'ui' }); } else startRun();
   }
 };
 input.onKey = (code) => {
   if (code === 'KeyM') audioToggle();
   if (code === 'Escape' && (app.state === 'shop' || app.state === 'pass')) app.state = app.from;
+  else if (code === 'Escape' && app.state === 'over') app.state = 'title';
   if (app.state === 'run' && app.sim.choice && /^(Digit|Numpad)[1-4]$/.test(code)) { pick(Number(code.slice(-1)) - 1); return; }
   if (code === 'KeyR' && (app.state === 'run' || app.state === 'over')) startRun();
   if (code === 'KeyL' && app.state !== 'run') {

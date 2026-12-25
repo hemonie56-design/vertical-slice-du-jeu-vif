@@ -70,6 +70,7 @@ export function drawChoice(ctx, sim, ui) {
     txt(ctx, u.max > 1 ? `niveau ${lvl + 1} / ${u.max}` : 'unique', x + cw / 2, y + 172, 12, GREY, 'center', 600);
     if (!ui.touch) txt(ctx, `[ ${i + 1} ]`, x + cw / 2, y + 204, 14, PAL.yellow);
   });
+  button(ctx, 'quit', 'MENU (abandonner la partie)', W / 2 - 130, 470, 260, 36, { color: GREY, size: 12 });
   if (sim.rerolls > 0) button(ctx, 'reroll', `RELANCER LES CARTES (${sim.rerolls})`, W / 2 - 160, 400, 320, 44, { color: PAL.yellow, size: 14 });
 }
 
@@ -207,8 +208,9 @@ export function drawOver(ctx, t, sim, result, ready, ui) {
   if (news.length) txt(ctx, news.join('   ·   '), W / 2, 410, 13, PAL.cyan);
   if (ready) {
     ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? 'TOUCHE POUR REJOUER' : 'R  OU  CLIC  =  REJOUER', W / 2, 440, 24, PAL.yellow); ctx.globalAlpha = 1;
-    button(ctx, 'shop', 'ATELIER', W / 2 - 170, 468, 162, 40, { color: PAL.cyan, size: 14 });
-    button(ctx, 'pass', r.toClaim ? `PASS  ·  ${r.toClaim} À PRENDRE` : 'PASS', W / 2 + 8, 468, 162, 40, { color: r.toClaim ? PAL.yellow : PAL.cyan, size: r.toClaim ? 12 : 14 });
+    button(ctx, 'menu', 'MENU', W / 2 - 255, 468, 162, 40, { size: 14 });
+    button(ctx, 'shop', 'ATELIER', W / 2 - 81, 468, 162, 40, { color: PAL.cyan, size: 14 });
+    button(ctx, 'pass', r.toClaim ? `PASS  ·  ${r.toClaim} À PRENDRE` : 'PASS', W / 2 + 93, 468, 162, 40, { color: r.toClaim ? PAL.yellow : PAL.cyan, size: r.toClaim ? 12 : 14 });
   }
   if (!ui.touch) txt(ctx, ui.copied ? 'journal copié' : 'L = copier le journal', W - 20, H - 26, 11, GREY, 'right', 600);
 }
