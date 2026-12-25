@@ -17,6 +17,7 @@
 | Succès | 17, récompensés en éclats | `engine/meta.js` |
 | Traînées | 5 décorations achetées en éclats, sans effet sur le jeu | `engine/meta.js` |
 | Maîtrise | après le dernier palier du pass : 40 ◆ tous les 500 XP | `engine/meta.js` |
+| Classement mondial | Cloudflare Worker + D1 (`wrangler.toml`), redéployé à chaque publication ; le serveur rejoue chaque partie et calcule lui-même le score ; DÉCOUVERTE non classée | `server/worker.js` |
 | Missions du jour | 3 par jour tirées de la date, 40 ◆ et 60 XP chacune | `engine/meta.js` |
 
 Repères : un débutant (15 s par partie) atteint le premier palier du pass en 2 ou 3 parties ; en NORMAL, le robot débutant tient 28 s et gagne ~47 ◆ par partie, le bon robot 59 s et ~68 ◆.

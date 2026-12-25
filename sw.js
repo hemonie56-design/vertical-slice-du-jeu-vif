@@ -2,7 +2,7 @@
 // Le cache d'abord. À chaque ouverture, le navigateur compare ce fichier à celui en ligne : si le nom du cache a
 // changé, la nouvelle version s'installe en arrière-plan, puis l'accueil se recharge tout seul (platform/install.js).
 // Le nom du cache est l'empreinte du jeu : « npm run stamp » la recalcule, et scripts/check.mjs refuse une empreinte périmée.
-const CACHE = 'vif-0632d1f8';
+const CACHE = 'vif-01aa91e9';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest',
   'assets/keyart.jpg',

@@ -3,7 +3,7 @@
 import { RULES } from '../engine/replay.js';
 
 // Adresse du serveur. Vide = classement désactivé (les boutons n'apparaissent pas).
-const SERVER = '';
+const SERVER = 'https://vertical-slice-du-jeu-vif.hemonie56.workers.dev';
 const local = ['localhost', '127.0.0.1'].includes(location.hostname) ? new URLSearchParams(location.search).get('api') : null; // essais en local
 const API = (local || SERVER).replace(/\/$/, '');
 export const boardEnabled = () => !!API;
