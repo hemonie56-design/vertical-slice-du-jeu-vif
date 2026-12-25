@@ -4,13 +4,17 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : p; });
-const files = [...walk('src'), ...walk('test'), ...walk('scripts'), 'server.mjs', 'sw.js'].filter((f) => /\.m?js$/.test(f));
+const files = [...walk('src'), ...walk('test'), ...walk('scripts'), ...walk('server'), 'server.mjs', 'sw.js'].filter((f) => /\.m?js$/.test(f));
 let bad = 0;
 for (const f of files) {
   try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); }
   catch (e) { bad++; console.error(String(e.stderr)); }
   if (f.startsWith(join('src', 'engine')) && /\b(window|document|localStorage|performance|AudioContext|canvas)\b/.test(readFileSync(f, 'utf8'))) {
     bad++; console.error(`${f}: le moteur ne doit référencer ni DOM ni plateforme`);
+  }
+  // Même résultat sur toutes les machines : pas de fonction mathématique dont le dernier chiffre dépend du navigateur.
+  if (f.startsWith(join('src', 'engine')) && !f.endsWith('dmath.js') && /Math\.(sin|cos|tan|atan|atan2|asin|acos|exp|pow|log|hypot|cbrt)\b|\*\*/.test(readFileSync(f, 'utf8'))) {
+    bad++; console.error(`${f}: utiliser dmath.js (sin, cos, atan2, exp, hypot) pour rester rejouable à l'identique`);
   }
   // Déterminisme : dans le moteur, le hasard passe par s.rng et le temps par dt.
   if (f.startsWith(join('src', 'engine')) && /Math\.random|Date\.now|new Date|setTimeout|setInterval/.test(readFileSync(f, 'utf8'))) {

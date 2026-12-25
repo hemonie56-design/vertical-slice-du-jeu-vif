@@ -1,5 +1,6 @@
 // Simulation pure : aucun DOM, aucun rendu, aucun son. step() avance d'un pas fixe
 // et pousse dans s.events ce qui s'est passé ; la couche d'affichage réagit aux événements.
+import { hypot, exp, atan2, cos, sin } from './dmath.js';
 import { CFG } from './config.js';
 import { makeRng } from './rng.js';
 import { addBullet } from './entities.js';
@@ -50,7 +51,7 @@ export function step(s, input, dt) {
 function movePlayer(s, input, dt) {
   const p = s.player, P = CFG.player;
   let ax = input.ax - p.x, ay = input.ay - p.y;
-  const ad = Math.hypot(ax, ay);
+  const ad = hypot(ax, ay);
   if (ad > 1) { ax /= ad; ay /= ad; if (p.dashT <= 0) { p.dx = ax; p.dy = ay; } }
   if (input.dash && p.dashCd <= 0 && p.dashT <= 0) {
     p.dashT = P.dashTime; p.dashCd = s.st.dashCd;
@@ -63,7 +64,7 @@ function movePlayer(s, input, dt) {
     p.dashT -= dt;
     if (p.dashT <= 0) { p.grace = Math.max(p.grace, P.grace); p.vx = p.dx * P.speed * 0.4; p.vy = p.dy * P.speed * 0.4; }
   } else {
-    const tv = Math.min(P.speed, ad * P.arrive), k = 1 - Math.exp(-P.accel * dt);
+    const tv = Math.min(P.speed, ad * P.arrive), k = 1 - exp(-P.accel * dt);
     p.vx += (ax * tv - p.vx) * k; p.vy += (ay * tv - p.vy) * k;
     p.dashCd = Math.max(0, p.dashCd - dt);
     p.grace = Math.max(0, p.grace - dt);
@@ -78,10 +79,10 @@ function updateEnemy(s, e, dt) {
   if (e.spawnT > 0) { e.spawnT -= dt; return; }
   const p = s.player, fast = s.st.enemySpeed;
   let tx = p.x - e.x, ty = p.y - e.y;
-  const d = Math.hypot(tx, ty) || 1;
+  const d = hypot(tx, ty) || 1;
   tx /= d; ty /= d;
   if (e.kind === 'chaser') {
-    const C = CFG.chaser, sp = Math.min(C.speedMax, C.speed + s.t * C.speedRamp) * fast * s.st.chaserSpeed, k = 1 - Math.exp(-C.turn * dt);
+    const C = CFG.chaser, sp = Math.min(C.speedMax, C.speed + s.t * C.speedRamp) * fast * s.st.chaserSpeed, k = 1 - exp(-C.turn * dt);
     e.vx += (tx * sp - e.vx) * k; e.vy += (ty * sp - e.vy) * k;
     e.dx = tx; e.dy = ty;
   } else if (e.kind === 'charger') {
@@ -102,8 +103,8 @@ function updateEnemy(s, e, dt) {
     e.fireT -= dt;
     if (e.fireT <= 0) {
       e.fireT = C.every;
-      const a = Math.atan2(ty, tx), v = C.bullet * fast;
-      for (const o of [-C.spread, 0, C.spread]) addBullet(s, e.x, e.y, Math.cos(a + o) * v, Math.sin(a + o) * v);
+      const a = atan2(ty, tx), v = C.bullet * fast;
+      for (const o of [-C.spread, 0, C.spread]) addBullet(s, e.x, e.y, cos(a + o) * v, sin(a + o) * v);
       s.events.push({ type: 'shoot', x: e.x, y: e.y });
     }
   }
@@ -131,7 +132,7 @@ function collide(s, dashing) {
   if (dashing) {
     let killed = false;
     for (const e of s.enemies) {
-      if (e.spawnT > 0 || Math.hypot(e.x - p.x, e.y - p.y) > s.st.killR + e.r) continue;
+      if (e.spawnT > 0 || hypot(e.x - p.x, e.y - p.y) > s.st.killR + e.r) continue;
       kill(s, e, true); killed = true;
     }
     if (killed) { p.dashCd = 0; s.enemies = s.enemies.filter((e) => !e.dead); }
@@ -141,7 +142,7 @@ function collide(s, dashing) {
   let shock = false;
   const check = (e) => {
     if (e.spawnT > 0 || e.dead) return false;
-    const gap = Math.hypot(e.x - p.x, e.y - p.y) - e.r - P.r;
+    const gap = hypot(e.x - p.x, e.y - p.y) - e.r - P.r;
     if (gap <= P.hurtR - P.r) { // contact réel : le cœur du joueur, pas son dessin
       if (s.st.shield > 0) { // le bouclier encaisse : il détruit ce qui a touché et offre 1 s d'invincibilité
         s.st.shield--; s.tempShield = 0; p.grace = 1; e.dead = true; // le bouclier temporaire part en premier
@@ -166,7 +167,7 @@ function collide(s, dashing) {
   if (!stop) for (const b of s.bullets) if (check(b)) break;
   if (shock && !s.over) { // carte ONDE : le clutch tue autour du joueur (sans compter dans la chaîne)
     s.events.push({ type: 'shock', x: p.x, y: p.y, r: s.st.shock });
-    for (const e of s.enemies) if (!e.dead && e.spawnT <= 0 && Math.hypot(e.x - p.x, e.y - p.y) <= s.st.shock + e.r) kill(s, e, false);
+    for (const e of s.enemies) if (!e.dead && e.spawnT <= 0 && hypot(e.x - p.x, e.y - p.y) <= s.st.shock + e.r) kill(s, e, false);
   }
   s.enemies = s.enemies.filter((e) => !e.dead);
   s.bullets = s.bullets.filter((b) => !b.dead);

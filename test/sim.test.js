@@ -400,3 +400,46 @@ test('langues : chaque texte du jeu est traduit dans chaque langue, avec les mê
   I.setLang('en'); assert.equal(I.tr('record {n}', { n: 5 }), 'best 5'); I.setLang('es'); assert.equal(I.tr('JOUER'), 'JUGAR');
   assert.equal(I.setLang('ja'), 'en', 'langue inconnue : anglais'); I.setLang('fr'); assert.equal(I.tr('JOUER'), 'JOUER');
 });
+
+// ---------- Relecture (classement mondial) ----------
+import * as D from '../src/engine/dmath.js';
+import { createRec, recStep, recPick, recData, replay, REROLL } from '../src/engine/replay.js';
+
+test('dmath : proche des fonctions natives sur toute la plage utile', () => {
+  for (let i = -2000; i <= 2000; i++) { const x = i * 0.0137;
+    assert.ok(Math.abs(D.sin(x) - Math.sin(x)) < 1e-12 && Math.abs(D.cos(x) - Math.cos(x)) < 1e-12, `sin/cos ${x}`);
+    assert.ok(Math.abs(D.exp(-Math.abs(x)) - Math.exp(-Math.abs(x))) < 1e-12, `exp ${x}`);
+    const y = Math.sin(i * 7.1) * 500, z = Math.cos(i * 3.3) * 500; assert.ok(Math.abs(D.atan2(y, z) - Math.atan2(y, z)) < 1e-12, `atan2 ${y} ${z}`); }
+  assert.equal(D.atan2(0, 0), 0); assert.ok(Math.abs(D.atan2(0, -1) - Math.PI) < 1e-12); assert.ok(Math.abs(D.atan2(-1, 0) + Math.PI / 2) < 1e-12);
+});
+
+// Joue une partie de bot en l'enregistrant, comme le fait le jeu.
+function recorded(seed, loadout, levelId) {
+  const s = createSim(seed, loadout, levelId), rec = createRec(); let k = 0;
+  for (let i = 0; i < 240 / DT && !s.over; i++) {
+    while (s.choice) { if (s.rerolls > 0 && k++ % 2 === 0) { reroll(s); recPick(rec, REROLL); } else { const a = k++ % s.choice.length; choose(s, a); recPick(rec, a); } }
+    const p = s.player, e = s.enemies.find((x) => x.spawnT <= 0);
+    const inp = e ? { ax: p.x + (p.x - e.x) * 0.7 + Math.sin(i / 37) * 90.3, ay: p.y + (p.y - e.y) * 0.7 + Math.cos(i / 53) * 70.7, dash: i % 97 === 0 } : { ax: 480.26, ay: 270.74, dash: false };
+    step(s, recStep(rec, inp), DT); s.events.length = 0;
+  }
+  return { s, data: JSON.parse(JSON.stringify(recData(rec))) };
+}
+
+test('relecture : rejouer l\'enregistrement redonne exactement le même score, pour chaque niveau et avec équipement', () => {
+  for (const [seed, loadout, lv] of [[1, {}, 'arene'], [2, { rerolls: 2, shield: 1, heat: 1, choices: 4 }, 'essaim'], [3, { perk: M.SKINS.spectre.perk }, 'mitraille'], [4, { perk: M.SKINS.eclair.perk, rerolls: 1 }, 'ruee']]) {
+    const { s, data } = recorded(seed, loadout, lv); assert.ok(s.over, 'la partie de test doit se terminer');
+    const r = replay(seed, loadout, lv, data); assert.ok(r, `relecture refusée (graine ${seed})`);
+    assert.deepEqual([r.score, r.t, r.kills, r.maxMult, r.grazes], [s.score, s.t, s.kills, s.maxMult, s.grazes]);
+  }
+});
+
+test('relecture : un enregistrement trafiqué est refusé ou ne donne pas un meilleur score par magie', () => {
+  const { s, data } = recorded(5, {}, 'arene');
+  assert.equal(replay(5, {}, 'arene', { ...data, n: data.n - 50 }), null, 'partie coupée avant la mort');
+  assert.equal(replay(5, {}, 'arene', { ...data, n: data.n + 50 }), null, 'pas après la mort');
+  assert.equal(replay(5, {}, 'arene', { ...data, picks: [] }) && data.picks.length > 0, false, 'choix de carte manquants');
+  assert.equal(replay(5, {}, 'arene', { ...data, picks: [...data.picks, 0] }), null, 'choix en trop');
+  assert.equal(replay(5, {}, 'arene', { ...data, moves: [...data.moves, 1.5, 0, 0] }), null, 'valeurs non entières');
+  assert.equal(replay(5, {}, 'arene', { ...data, n: 1e9 }), null); assert.equal(replay(5, {}, 'arene', null), null);
+  const other = replay(6, {}, 'arene', data); assert.ok(!other || other.score !== s.score || other.t !== s.t, 'une autre graine ne redonne pas la même partie');
+});

@@ -1,0 +1,8 @@
+name = "vif-classement"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vif-classement"
+database_id = "A_REMPLIR"

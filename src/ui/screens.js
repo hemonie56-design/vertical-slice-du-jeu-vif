@@ -120,9 +120,10 @@ export function drawTitle(ctx, t, save, ui) {
   ctx.globalAlpha = blink(t);
   button(ctx, 'play', ui.portrait ? tr('TOURNE TON TÉLÉPHONE') : tr('JOUER'), W / 2 - 170, 322, 340, 70, { color: PAL.yellow, size: 30 });
   ctx.globalAlpha = 1;
-  button(ctx, 'shop', tr('ATELIER'), W / 2 - 170, 410, 162, 46, { color: PAL.cyan });
-  const waiting = claimable(save.meta).length;
-  button(ctx, 'pass', waiting ? tr('PASS  ·  {n} À PRENDRE', { n: waiting }) : tr('PASS  ·  {a}/{b}', { a: passInfo(save.meta).tier, b: PASS.tiers.length }), W / 2 + 8, 410, 162, 46, { color: waiting ? PAL.yellow : PAL.cyan, size: waiting ? 13 : 16 });
+  const waiting = claimable(save.meta).length, bw = ui.board ? 108 : 162; // trois boutons quand le classement est disponible
+  button(ctx, 'shop', tr('ATELIER'), W / 2 - 170, 410, bw, 46, { color: PAL.cyan });
+  button(ctx, 'pass', waiting ? tr('PASS  ·  {n} À PRENDRE', { n: waiting }) : tr('PASS  ·  {a}/{b}', { a: passInfo(save.meta).tier, b: PASS.tiers.length }), W / 2 - 170 + bw + 8, 410, bw, 46, { color: waiting ? PAL.yellow : PAL.cyan, size: waiting ? 13 : 16 });
+  if (ui.board) button(ctx, 'board', tr('CLASSEMENT'), W / 2 + 62, 410, 108, 46, { color: PAL.cyan });
   missionPanel(ctx, ui.missions, 24, 316);
   levelPanel(ctx, save.meta, W - 24 - 268, 316);
   button(ctx, 'lang', LANG_NAMES[getLang()], W - 250, 9, 104, 30, { color: GREY, size: 12 });
@@ -195,6 +196,30 @@ export function drawPass(ctx, save, ui) {
   button(ctx, 'back', tr('RETOUR'), W / 2 - 100, 480, 200, 44);
 }
 
+// Classement mondial : les meilleurs du jour et de toujours pour un niveau, et la place du joueur.
+export function drawBoard(ctx, board, ui) {
+  veil(ctx, 0.94); corner(ctx, ui);
+  txt(ctx, tr('CLASSEMENT MONDIAL'), W / 2, 40, 30, PAL.white, 'center', 900);
+  LEVELS.forEach((l, i) => button(ctx, `board:${l.id}`, tr(l.name), W / 2 - 322 + i * 164, 66, 152, 32, { color: l.id === board.level ? PAL.yellow : GREY, size: 13 }));
+  const d = board.data, me = d && d.me;
+  if (!d) txt(ctx, board.status === 'loading' ? tr('chargement…') : board.status === 'update' ? tr('ferme et rouvre le jeu pour le mettre à jour, puis reviens') : tr('classement indisponible pour le moment'), W / 2, 260, 15, GREY, 'center', 600);
+  else [[tr('AUJOURD\'HUI'), d.today, me && me.today], [tr('DEPUIS TOUJOURS'), d.all, me && me.all]].forEach(([title, rows, mine], c) => {
+    const x = 70 + c * 430, w = 390;
+    txt(ctx, title, x, 128, 14, PAL.yellow, 'left');
+    if (!rows.length) txt(ctx, tr('personne encore : sois le premier'), x + w / 2, 200, 13, GREY, 'center', 600);
+    rows.slice(0, 10).forEach((r, i) => {
+      const y = 158 + i * 26, own = me && r.name === me.name && mine && r.score === mine.score;
+      if (own) { ctx.fillStyle = PANEL; ctx.fillRect(x - 8, y - 12, w + 16, 24); }
+      txt(ctx, String(i + 1), x + 18, y, 13, i < 3 ? PAL.yellow : GREY, 'right');
+      if (SKINS[r.skin]) skinIcon(ctx, r.skin, x + 40, y, 0.8);
+      txt(ctx, r.name, x + 62, y, 14, own ? PAL.cyan : PAL.white, 'left', 700);
+      txt(ctx, String(r.score), x + w, y, 14, own ? PAL.cyan : PAL.white, 'right');
+    });
+    txt(ctx, mine ? tr('toi : {name}  ·  n°{r}  ·  {s}', { name: me.name, r: mine.rank, s: mine.score }) : tr('pas encore de score ici'), x, 436, 13, mine ? PAL.cyan : GREY, 'left', 600);
+  });
+  button(ctx, 'back', tr('RETOUR'), W / 2 - 100, 480, 200, 44);
+}
+
 export function drawOver(ctx, t, sim, result, ready, ui) {
   veil(ctx, 0.76); corner(ctx, ui); wallet(ctx, ui.meta);
   txt(ctx, String(sim.score), W / 2, 130, 110, result.record ? PAL.yellow : PAL.white, 'center', 900);
@@ -207,13 +232,16 @@ export function drawOver(ctx, t, sim, result, ready, ui) {
   txt(ctx, `+${r.shards} ◆   ·   +${r.xp} XP`, W / 2, 350, 16, PAL.yellow);
   passBar(ctx, pi, W / 2 - 200, 368, 400);
   txt(ctx, pi.max ? tr('pass terminé') : r.tierUp ? tr('PALIER {t} ATTEINT  ·  récompense à prendre dans le pass', { t: pi.tier }) : tr('pass : encore {x} XP avant le palier {u}', { x: pi.need - pi.into, u: pi.tier + 1 }), W / 2, 390, 13, r.tierUp ? PAL.yellow : GREY, 'center', 600);
+  if (ui.rank && ui.rank.today) txt(ctx, tr('MONDIAL AUJOURD\'HUI : n°{r}  ·  {name}', { r: ui.rank.today.rank, name: ui.rank.name }), W / 2, 232, 13, PAL.cyan);
   const news = [...(result.newLevels || []).map((n) => tr('NIVEAU DÉBLOQUÉ : {n}', { n: tr(n) })), ...(r.newSkins || []).map((n) => tr('SKIN GAGNÉ : {n}', { n: tr(n) })), ...r.missionsDone.map((n) => tr('MISSION RÉUSSIE : {n}', { n: tr(n) }))];
   if (news.length) txt(ctx, news.join('   ·   '), W / 2, 410, 13, PAL.cyan);
   if (ready) {
     ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? tr('TOUCHE POUR REJOUER') : tr('R  OU  CLIC  =  REJOUER'), W / 2, 440, 24, PAL.yellow); ctx.globalAlpha = 1;
-    button(ctx, 'menu', tr('MENU'), W / 2 - 255, 468, 162, 40, { size: 14 });
-    button(ctx, 'shop', tr('ATELIER'), W / 2 - 81, 468, 162, 40, { color: PAL.cyan, size: 14 });
-    button(ctx, 'pass', r.toClaim ? tr('PASS  ·  {n} À PRENDRE', { n: r.toClaim }) : tr('PASS'), W / 2 + 93, 468, 162, 40, { color: r.toClaim ? PAL.yellow : PAL.cyan, size: r.toClaim ? 12 : 14 });
+    const nb = ui.board ? 4 : 3, bw = ui.board ? 124 : 162, bx = (i) => W / 2 - (nb * bw + (nb - 1) * 12) / 2 + i * (bw + 12);
+    button(ctx, 'menu', tr('MENU'), bx(0), 468, bw, 40, { size: 14 });
+    button(ctx, 'shop', tr('ATELIER'), bx(1), 468, bw, 40, { color: PAL.cyan, size: 14 });
+    button(ctx, 'pass', r.toClaim ? tr('PASS  ·  {n} À PRENDRE', { n: r.toClaim }) : tr('PASS'), bx(2), 468, bw, 40, { color: r.toClaim ? PAL.yellow : PAL.cyan, size: r.toClaim ? 12 : 14 });
+    if (ui.board) button(ctx, 'board', tr('CLASSEMENT'), bx(3), 468, bw, 40, { color: PAL.cyan, size: 14 });
   }
   if (!ui.touch) txt(ctx, ui.copied ? tr('journal copié') : tr('L = copier le journal'), W - 20, H - 26, 11, GREY, 'right', 600);
 }

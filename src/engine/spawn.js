@@ -1,3 +1,4 @@
+import { hypot, cos, sin } from './dmath.js';
 import { CFG } from './config.js';
 import { addEnemy } from './entities.js';
 import { rollChoice } from './upgrades.js';
@@ -18,7 +19,7 @@ function edgePoint(s) {
     const side = Math.floor(s.rng() * 4), u = s.rng();
     x = side < 2 ? m + u * (W - 2 * m) : side === 2 ? m : W - m;
     y = side < 2 ? (side === 0 ? m : H - m) : m + u * (H - 2 * m);
-    if (Math.hypot(x - p.x, y - p.y) >= CFG.spawn.minDist) break;
+    if (hypot(x - p.x, y - p.y) >= CFG.spawn.minDist) break;
   }
   return [x, y];
 }
@@ -38,9 +39,9 @@ export function updateSpawner(s, dt) {
     let made = 0;
     for (let i = 0; i < n; i++) {
       const a = a0 + (i / n) * Math.PI * 2;
-      const x = clamp(p.x + Math.cos(a) * S.waveRadius, 20, CFG.W - 20), y = clamp(p.y + Math.sin(a) * S.waveRadius, 20, CFG.H - 20);
+      const x = clamp(p.x + cos(a) * S.waveRadius, 20, CFG.W - 20), y = clamp(p.y + sin(a) * S.waveRadius, 20, CFG.H - 20);
       // Près d'un mur l'anneau s'écrase : on n'apparaît jamais collé au joueur.
-      if (Math.hypot(x - p.x, y - p.y) < S.waveMinDist) continue;
+      if (hypot(x - p.x, y - p.y) < S.waveMinDist) continue;
       addEnemy(s, 'chaser', x, y, S.waveTelegraph); made++;
     }
     if (made > 0) s.events.push({ type: 'wave', n: made });

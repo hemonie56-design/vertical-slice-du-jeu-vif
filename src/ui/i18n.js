@@ -56,6 +56,14 @@ export const T = {
   'NIVEAU DÉBLOQUÉ : {n}': ['LEVEL UNLOCKED: {n}', 'NIVEL DESBLOQUEADO: {n}'], 'SKIN GAGNÉ : {n}': ['SKIN EARNED: {n}', 'SKIN GANADO: {n}'], 'MISSION RÉUSSIE : {n}': ['MISSION DONE: {n}', 'MISIÓN CUMPLIDA: {n}'],
   'TOUCHE POUR REJOUER': ['TAP TO PLAY AGAIN', 'TOCA PARA VOLVER A JUGAR'], 'R  OU  CLIC  =  REJOUER': ['R  OR  CLICK  =  PLAY AGAIN', 'R  O  CLIC  =  OTRA VEZ'],
   'journal copié': ['log copied', 'registro copiado'], 'L = copier le journal': ['L = copy the log', 'L = copiar el registro'],
+  // classement mondial
+  'CLASSEMENT': ['RANKING', 'RANKING'], 'CLASSEMENT MONDIAL': ['WORLD RANKING', 'RANKING MUNDIAL'],
+  'AUJOURD\'HUI': ['TODAY', 'HOY'], 'DEPUIS TOUJOURS': ['ALL TIME', 'DE SIEMPRE'],
+  'chargement…': ['loading…', 'cargando…'], 'classement indisponible pour le moment': ['ranking unavailable right now', 'ranking no disponible por ahora'],
+  'ferme et rouvre le jeu pour le mettre à jour, puis reviens': ['close and reopen the game to update it, then come back', 'cierra y vuelve a abrir el juego para actualizarlo, y regresa'],
+  'personne encore : sois le premier': ['nobody yet: be the first', 'nadie todavía: sé el primero'],
+  'toi : {name}  ·  n°{r}  ·  {s}': ['you: {name}  ·  #{r}  ·  {s}', 'tú: {name}  ·  n.º {r}  ·  {s}'], 'pas encore de score ici': ['no score here yet', 'aún sin puntuación aquí'],
+  'MONDIAL AUJOURD\'HUI : n°{r}  ·  {name}': ['WORLD TODAY: #{r}  ·  {name}', 'MUNDIAL HOY: n.º {r}  ·  {name}'],
   // cartes
   'AURA': ['AURA', 'AURA'], 'Zone de frôlement': ['Graze zone', 'Zona de roce'], 'plus large (+6)': ['wider (+6)', 'más ancha (+6)'],
   'RÉFLEXE': ['REFLEX', 'REFLEJO'], 'Dash rechargé': ['Dash recharges', 'El dash se recarga'], '12 % plus vite': ['12% faster', 'un 12 % más rápido'],
