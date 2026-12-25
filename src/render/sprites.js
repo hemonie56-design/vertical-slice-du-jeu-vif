@@ -11,9 +11,22 @@ function poly(ctx, pts, fill) {
 }
 
 export const SPRITES = {
-  player(ctx, r, ready, color = PAL.cyan) {
-    poly(ctx, [r * 1.5, 0, 0, r, -r, 0, 0, -r], ready ? PAL.white : '#8a90b8');
-    ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke();
+  // shape : losange (défaut), fleche, etoile, orbe, eclair, anneau. La zone touchable reste le cœur, quelle que soit la forme.
+  player(ctx, r, ready, color = PAL.cyan, shape = 'losange') {
+    const fill = ready ? PAL.white : '#8a90b8';
+    if (shape === 'orbe' || shape === 'anneau') {
+      ctx.beginPath(); ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+      ctx.fillStyle = shape === 'anneau' ? 'rgba(11,13,26,0.6)' : fill; ctx.fill();
+      ctx.lineWidth = shape === 'anneau' ? 3.5 : 2; ctx.strokeStyle = shape === 'anneau' && !ready ? '#8a90b8' : color; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 1.05, 0); ctx.lineTo(r * 1.7, 0); ctx.stroke(); // indique la direction
+      return;
+    }
+    const pts = shape === 'fleche' ? [r * 1.6, 0, -r, r, -r * 0.35, 0, -r, -r]
+      : shape === 'etoile' ? [r * 1.6, 0, r * 0.4, r * 0.4, 0, r * 1.2, -r * 0.4, r * 0.4, -r * 1.2, 0, -r * 0.4, -r * 0.4, 0, -r * 1.2, r * 0.4, -r * 0.4]
+      : shape === 'eclair' ? [r * 1.6, -r * 0.2, r * 0.1, -r * 0.1, r * 0.5, -r, -r * 1.4, r * 0.2, -r * 0.1, r * 0.1, -r * 0.5, r]
+      : [r * 1.5, 0, 0, r, -r, 0, 0, -r];
+    poly(ctx, pts, fill);
+    ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.strokeStyle = color; ctx.stroke();
   },
   chaser(ctx, r) { poly(ctx, [r * 1.3, 0, -r, r, -r * 0.4, 0, -r, -r], PAL.red); },
   charger(ctx, r) { poly(ctx, [r * 1.8, 0, 0, r, 0, r * 0.45, -r * 1.4, r * 0.45, -r * 1.4, -r * 0.45, 0, -r * 0.45, 0, -r], PAL.red); },

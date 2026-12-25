@@ -4,11 +4,12 @@ import { CFG } from './config.js';
 import { makeRng } from './rng.js';
 import { addBullet } from './entities.js';
 import { updateSpawner } from './spawn.js';
+import { levelRules } from './levels.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // loadout : ce que la progression permanente apporte au départ { heat, shield, rerolls, choices }.
-export function createSim(seed = 1, loadout = {}) {
+export function createSim(seed = 1, loadout = {}, levelId = 'arene') {
   const heat = Math.min(CFG.heat.max, loadout.heat || 0);
   return {
     t: 0, seed, rng: makeRng(seed), over: false, nextId: 1,
@@ -16,6 +17,7 @@ export function createSim(seed = 1, loadout = {}) {
     // Statistiques de la run : copiées de la config, puis modifiées par les cartes (engine/upgrades.js).
     st: { grazeR: CFG.graze.r, dashCd: CFG.player.dashCd, dashDist: CFG.player.dashDist, killR: CFG.player.killR, heatDelay: CFG.heat.delay,
       grazeHeat: 1, scoreMult: 1, enemySpeed: 1, shield: loadout.shield || 0, shock: 0, choices: loadout.choices || 3 },
+    lv: levelRules(levelId),
     taken: {}, choice: null, rerolls: loadout.rerolls || 0,
     enemies: [], bullets: [], events: [],
     score: 0, heat, heatIdle: 0, mult: 1 + Math.floor(heat), maxMult: 1 + Math.floor(heat),

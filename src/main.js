@@ -8,7 +8,7 @@ import { fitView, drawWorld } from './render/renderer.js';
 import { beginUi, hit, drawHud, drawChoice, drawTitle, drawShop, drawPass, drawOver, inSoundZone } from './ui/screens.js';
 import { audioUnlock, audioToggle, audioMuted, sfxEvent } from './audio/sfx.js';
 import { createInput } from './platform/input.js';
-import { loadSave, recordRun, logMarkdown, daily, claimDailyBonus, buy, setSkin, claimPass, missions } from './platform/storage.js';
+import { loadSave, recordRun, logMarkdown, daily, claimDailyBonus, buy, setSkin, claimPass, missions, purchaseSkin, setLevel, levelBest } from './platform/storage.js';
 import { setVariant } from './platform/variants.js';
 import { initInstall, installState, promptInstall } from './platform/install.js';
 
@@ -22,11 +22,11 @@ const query = new URLSearchParams(location.search);
 let view = fitView(canvas);
 const input = createInput(canvas, () => view, query.get('touch') === 'rel');
 const variant = setVariant(query.get('v') || 'A');
-const app = { state: 'title', from: 'title', variant, sim: createSim(1), fx: createFx(), result: null, by: '', copied: false, overT: 0, resume: 0, acc: 0, best: loadSave().best };
+const app = { state: 'title', from: 'title', variant, sim: createSim(1), fx: createFx(), result: null, by: '', copied: false, overT: 0, resume: 0, acc: 0, best: 0 };
 
 function startRun() {
-  app.sim = createSim((Math.random() * 2 ** 32) >>> 0, loadoutFrom(loadSave().meta));
-  app.fx = createFx(); app.acc = 0; app.resume = 0; app.by = ''; app.copied = false; app.best = loadSave().best; app.state = 'run';
+  app.sim = createSim((Math.random() * 2 ** 32) >>> 0, loadoutFrom(loadSave().meta), loadSave().meta.level);
+  app.fx = createFx(); app.acc = 0; app.resume = 0; app.by = ''; app.copied = false; app.best = levelBest(); app.state = 'run';
   input.consumeDash(); // le clic qui lance la run ne doit pas dasher
 }
 function endRun() {
@@ -63,11 +63,12 @@ input.onAction = (pos) => {
     if (id === 'daily') { if (claimDailyBonus()) sfxEvent({ type: 'reward' }); }
     else if (id === 'shop' || id === 'pass') open(id);
     else if (id === 'install') promptInstall();
+    else if (id && id.startsWith('level:')) { if (setLevel(id.slice(6))) sfxEvent({ type: 'ui' }); }
     else if (id === 'play' || pos === null) startRun();
   } else if (app.state === 'shop' || app.state === 'pass') {
     if (id === 'back') app.state = app.from;
     else if (id && id.startsWith('buy:')) { if (buy(id.slice(4))) sfxEvent({ type: 'reward' }); }
-    else if (id && id.startsWith('skin:')) { if (setSkin(id.slice(5))) sfxEvent({ type: 'ui' }); }
+    else if (id && id.startsWith('skin:')) { if (setSkin(id.slice(5))) sfxEvent({ type: 'ui' }); else if (purchaseSkin(id.slice(5))) sfxEvent({ type: 'reward' }); }
     else if (id && id.startsWith('claim:')) { if (claimPass(Number(id.slice(6)))) sfxEvent({ type: 'reward' }); }
   } else if (app.state === 'over' && app.overT > RETRY_LOCK) {
     if (id === 'shop' || id === 'pass') open(id); else startRun();

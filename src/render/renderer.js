@@ -18,14 +18,15 @@ function at(ctx, x, y, angle, alpha, draw) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.globalAlpha = alpha; draw(); ctx.restore();
 }
 
-export function drawWorld(ctx, view, sim, fx, aim, skin = PAL.cyan) {
+export function drawWorld(ctx, view, sim, fx, aim, skinDef = { color: PAL.cyan, shape: 'losange' }) {
+  const skin = skinDef.color, shape = skinDef.shape;
   const [sx, sy] = fxShake(fx);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#07080f'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.setTransform(view.scale, 0, 0, view.scale, view.ox + sx * view.scale, view.oy + sy * view.scale);
 
   // Arène
-  ctx.fillStyle = PAL.bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = sim.lv.bg; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = PAL.ink;
   for (let x = 40; x < W; x += 40) for (let y = 30; y < H; y += 40) ctx.fillRect(x - 1, y - 1, 2, 2);
 
@@ -69,7 +70,7 @@ export function drawWorld(ctx, view, sim, fx, aim, skin = PAL.cyan) {
   ctx.fillStyle = skin;
   for (const g of fx.ghosts) { ctx.globalAlpha = (g.life / g.max) * 0.16; ctx.beginPath(); ctx.arc(g.x, g.y, sim.st.killR, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
-  for (const g of fx.ghosts) at(ctx, g.x, g.y, g.a, (g.life / g.max) * 0.5, () => SPRITES.player(ctx, CFG.player.r, true, skin));
+  for (const g of fx.ghosts) at(ctx, g.x, g.y, g.a, (g.life / g.max) * 0.5, () => SPRITES.player(ctx, CFG.player.r, true, skin, shape));
   for (const e of sim.enemies) at(ctx, e.x, e.y, Math.atan2(e.dy, e.dx), e.spawnT > 0 ? 0.25 : 1, () => SPRITES[e.kind](ctx, e.r));
   for (const b of sim.bullets) at(ctx, b.x, b.y, 0, 1, () => SPRITES.bullet(ctx, b.r));
 
@@ -85,7 +86,7 @@ export function drawWorld(ctx, view, sim, fx, aim, skin = PAL.cyan) {
     }
     for (let i = 0; i < sim.st.shield; i++) { ctx.strokeStyle = PAL.white; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, P.r + 12 + i * 5, 0, Math.PI * 2); ctx.stroke(); }
     const blinkOut = p.grace > 0.1 && Math.floor(fx.t * 20) % 2 === 0; // invincibilité du bouclier : le joueur clignote
-    at(ctx, p.x, p.y, Math.atan2(p.dy, p.dx), blinkOut ? 0.35 : 1, () => SPRITES.player(ctx, P.r, ready || p.dashT > 0, skin));
+    at(ctx, p.x, p.y, Math.atan2(p.dy, p.dx), blinkOut ? 0.35 : 1, () => SPRITES.player(ctx, P.r, ready || p.dashT > 0, skin, shape));
     ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); // le cœur : seule zone qui peut être touchée
   }
 

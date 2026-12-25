@@ -6,8 +6,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 function pickKind(s) {
   const r = s.rng();
-  const c = s.t >= CFG.charger.from ? CFG.charger.weight : 0;
-  const sh = s.t >= CFG.shooter.from ? CFG.shooter.weight : 0;
+  const c = s.t >= s.lv.chargerFrom ? s.lv.chargerW : 0;
+  const sh = s.t >= s.lv.shooterFrom ? s.lv.shooterW : 0;
   return r < c ? 'charger' : r < c + sh ? 'shooter' : 'chaser';
 }
 
@@ -27,13 +27,13 @@ export function updateSpawner(s, dt) {
   const S = CFG.spawn;
   s.spawnT -= dt;
   if (s.spawnT <= 0) {
-    s.spawnT += Math.max(S.minEvery, S.every - s.t * S.ramp);
+    s.spawnT += Math.max(S.minEvery, (S.every - s.t * S.ramp) * s.lv.spawnMul);
     if (s.enemies.length < S.cap) { const [x, y] = edgePoint(s); addEnemy(s, pickKind(s), x, y); }
   }
   s.waveT -= dt;
   if (s.waveT <= 0) {
     s.waveT += S.waveEvery;
-    const n = Math.min(S.waveMax, S.waveBase + Math.floor(s.t / 20), S.cap - s.enemies.length);
+    const n = Math.min(S.waveMax, S.waveBase + s.lv.waveExtra + Math.floor(s.t / 20), S.cap - s.enemies.length);
     const a0 = s.rng() * Math.PI * 2, p = s.player;
     let made = 0;
     for (let i = 0; i < n; i++) {

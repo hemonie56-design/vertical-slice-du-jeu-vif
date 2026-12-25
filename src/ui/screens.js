@@ -2,8 +2,10 @@
 // Chaque écran déclare ses boutons en les dessinant ; hit(pos) dit lequel est sous le pointeur.
 import { CFG } from '../engine/config.js';
 import { upgrade } from '../engine/upgrades.js';
-import { PERMS, PASS, SKINS, MISSIONS, MISSION_REWARD, permLevel, permCost, passInfo, claimable } from '../engine/meta.js';
+import { PERMS, PASS, SKINS, SHOP_SKINS, MISSIONS, MISSION_REWARD, permLevel, permCost, passInfo, claimable } from '../engine/meta.js';
 import { PAL, FONT } from '../render/palette.js';
+import { SPRITES } from '../render/sprites.js';
+import { LEVELS, level, levelUnlocked } from '../engine/levels.js';
 
 const { W, H } = CFG;
 const GREY = '#8a90b8', PANEL = '#141833';
@@ -36,7 +38,13 @@ function corner(ctx, ui) {
   if (tag) txt(ctx, tag, 20, 50, 12, PAL.yellow, 'left');
 }
 const wallet = (ctx, meta) => txt(ctx, `◆ ${meta.shards}`, 20, 24, 18, PAL.yellow, 'left');
-const rewardLabel = (r) => (r.shards ? `◆${r.shards}` : r.skin.toUpperCase());
+const rewardLabel = (r) => (r.shards ? `◆${r.shards}` : SKINS[r.skin].name);
+// Dessine un skin tel qu'il apparaît en jeu, agrandi.
+function skinIcon(ctx, id, x, y, scale = 1.6, alpha = 1) {
+  const k = SKINS[id];
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale); ctx.globalAlpha = alpha;
+  SPRITES.player(ctx, 9, true, k.color, k.shape); ctx.restore();
+}
 
 export function drawHud(ctx, sim, best, ui) {
   txt(ctx, String(sim.score), 20, 28, 30, PAL.white, 'left', 900);
@@ -45,6 +53,7 @@ export function drawHud(ctx, sim, best, ui) {
   txt(ctx, `RECORD ${Math.max(best, sim.score)}`, W - 20, 24, 14, sim.score > best && best > 0 ? PAL.yellow : GREY, 'right');
   txt(ctx, `${sim.t.toFixed(1)}s${ui.muted ? '  ·  SON : NON' : ''}`, W - 20, 44, 14, GREY, 'right');
   if (sim.t < 6) { ctx.globalAlpha = Math.min(1, 6 - sim.t); txt(ctx, ui.touch ? 'FRÔLE LE ROUGE  ·  TOUCHE = DASH QUI TUE' : 'FRÔLE LE ROUGE  ·  CLIC = DASH QUI TUE', W / 2, 78, 15, PAL.white); ctx.globalAlpha = 1; }
+  if (sim.lv.id !== 'arene') txt(ctx, level(sim.lv.id).name, W / 2, 20, 12, GREY);
   if (ui.resume > 0) txt(ctx, 'PRÊT', W / 2, 120, 30, PAL.yellow, 'center', 900);
 }
 
@@ -79,6 +88,20 @@ function missionPanel(ctx, list, x, y) {
     ctx.fillStyle = PAL.cyan; ctx.fillRect(x + 12, yy + 22, (w - 24) * (m.progress / def.target), 5);
   });
 }
+// Choix du niveau : record de chacun, ou ce qu'il faut pour le débloquer.
+function levelPanel(ctx, meta, x, y) {
+  const w = 268, h = 34 + LEVELS.length * 34;
+  ctx.fillStyle = 'rgba(20,24,51,0.92)'; ctx.fillRect(x, y, w, h);
+  txt(ctx, 'NIVEAU', x + 12, y + 17, 12, PAL.yellow, 'left');
+  txt(ctx, level(meta.level).desc, x + w - 12, y + 17, 10, GREY, 'right', 600);
+  LEVELS.forEach((l, i) => {
+    const yy = y + 30 + i * 34, open = levelUnlocked(meta, l.id), on = meta.level === l.id;
+    if (on) { ctx.strokeStyle = PAL.cyan; ctx.lineWidth = 2; ctx.strokeRect(x + 7, yy + 1, w - 14, 30); }
+    txt(ctx, l.name, x + 18, yy + 16, 14, on ? PAL.cyan : open ? PAL.white : GREY, 'left');
+    txt(ctx, open ? `record ${meta.levelBest[l.id] || 0}` : `${l.unlock.score} pts en ${level(l.unlock.level).name}`, x + w - 18, yy + 16, 11, open ? GREY : PAL.red, 'right', 600);
+    if (open) buttons.push({ id: `level:${l.id}`, x: x + 6, y: yy, w: w - 12, h: 32 });
+  });
+}
 function passBar(ctx, info, x, y, w) {
   ctx.fillStyle = PAL.ink; ctx.fillRect(x, y, w, 8);
   ctx.fillStyle = PAL.cyan; ctx.fillRect(x, y, w * (info.max ? 1 : info.into / info.need), 8);
@@ -98,6 +121,7 @@ export function drawTitle(ctx, t, save, ui) {
   const waiting = claimable(save.meta).length;
   button(ctx, 'pass', waiting ? `PASS  ·  ${waiting} À PRENDRE` : `PASS  ·  ${passInfo(save.meta).tier}/${PASS.tiers.length}`, W / 2 + 8, 410, 162, 46, { color: waiting ? PAL.yellow : PAL.cyan, size: waiting ? 13 : 16 });
   missionPanel(ctx, ui.missions, 24, 316);
+  levelPanel(ctx, save.meta, W - 24 - 268, 316);
   if (ui.install === 'prompt') button(ctx, 'install', 'INSTALLER SUR CET APPAREIL', W / 2 - 170, 468, 340, 34, { color: PAL.white, size: 13 });
   else if (ui.install === 'ios') txt(ctx, 'pour installer : bouton Partager, puis « Sur l\'écran d\'accueil »', W / 2, 486, 13, PAL.white, 'center', 600);
   else txt(ctx, ui.touch ? (ui.relative ? 'glisse n\'importe où = pousser la visée   ·   tap = dash' : 'glisse = bouger   ·   touche = dash') : 'souris = bouger   ·   clic / espace = dash   ·   M = son', W / 2, 486, 13, GREY, 'center', 600);
@@ -118,12 +142,15 @@ export function drawShop(ctx, save, ui) {
     if (cost === null) txt(ctx, 'MAX', 760, y + 26, 16, GREY);
     else button(ctx, `buy:${p.id}`, `${cost} ◆`, 680, y + 8, 160, 36, { color: PAL.yellow, enabled: meta.shards >= cost });
   });
-  txt(ctx, 'COULEUR', 130, 440, 14, GREY, 'left');
-  meta.skins.forEach((id, i) => {
-    const x = 220 + i * 62;
-    ctx.fillStyle = SKINS[id]; ctx.fillRect(x, 422, 46, 36);
-    if (id === meta.skin) { ctx.strokeStyle = PAL.white; ctx.lineWidth = 3; ctx.strokeRect(x - 3, 419, 52, 42); }
-    buttons.push({ id: `skin:${id}`, x, y: 422, w: 46, h: 36 });
+  txt(ctx, 'SKINS', 110, 432, 14, GREY, 'left');
+  SHOP_SKINS.forEach((id, i) => {
+    const k = SKINS[id], x = 178 + i * 75, own = meta.skins.includes(id), can = !own && k.how.cost && meta.shards >= k.how.cost;
+    ctx.fillStyle = PANEL; ctx.fillRect(x, 414, 66, 50);
+    ctx.strokeStyle = id === meta.skin ? PAL.white : can ? PAL.yellow : PAL.ink; ctx.lineWidth = id === meta.skin ? 3 : 2; ctx.strokeRect(x + 1, 415, 64, 48);
+    skinIcon(ctx, id, x + 31, 432, 1.5, own ? 1 : 0.35);
+    const how = own ? k.name : k.how.cost ? `${k.how.cost} ◆` : k.how.pass ? `PASS ${k.how.pass}` : k.how.label;
+    txt(ctx, how, x + 33, 455, 9, own ? PAL.white : can ? PAL.yellow : GREY, 'center', 700);
+    if (own || can) buttons.push({ id: `skin:${id}`, x, y: 414, w: 66, h: 50 });
   });
   button(ctx, 'back', 'RETOUR', W / 2 - 100, 480, 200, 44);
 }
@@ -143,14 +170,14 @@ export function drawPass(ctx, save, ui) {
     txt(ctx, String(i + 1), x + cw / 2, 124, 11, reached ? PAL.cyan : GREY);
     ctx.fillStyle = PANEL; ctx.fillRect(x + 4, 150, cw - 8, 110);
     ctx.strokeStyle = take ? PAL.yellow : reached ? PAL.cyan : PAL.ink; ctx.lineWidth = take ? 3 : 2; ctx.strokeRect(x + 5, 151, cw - 10, 108);
-    if (t.free.skin) { ctx.fillStyle = SKINS[t.free.skin]; ctx.fillRect(x + cw / 2 - 14, 164, 28, 22); }
+    if (t.free.skin) skinIcon(ctx, t.free.skin, x + cw / 2 - 3, 176, 1.5, reached ? 1 : 0.6);
     txt(ctx, rewardLabel(t.free), x + cw / 2, t.free.skin ? 202 : 184, 13, reached ? PAL.white : GREY);
     if (take) button(ctx, `claim:${i + 1}`, 'PRENDRE', x + 8, 224, cw - 16, 30, { color: PAL.yellow, size: 11 });
     else txt(ctx, reached ? 'obtenu' : `${PASS.cost[i]} XP`, x + cw / 2, 240, 10, reached ? PAL.cyan : GREY, 'center', 600);
     ctx.globalAlpha = 0.45;
     ctx.fillStyle = PANEL; ctx.fillRect(x + 4, 300, cw - 8, 110);
     ctx.strokeStyle = PAL.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 5, 301, cw - 10, 108);
-    if (t.premium.skin) { ctx.fillStyle = SKINS[t.premium.skin]; ctx.fillRect(x + cw / 2 - 14, 322, 28, 22); }
+    if (t.premium.skin) skinIcon(ctx, t.premium.skin, x + cw / 2 - 3, 334, 1.5);
     txt(ctx, rewardLabel(t.premium), x + cw / 2, t.premium.skin ? 364 : 346, 13, GREY);
     ctx.globalAlpha = 1;
   });
@@ -161,7 +188,7 @@ export function drawPass(ctx, save, ui) {
 export function drawOver(ctx, t, sim, result, ready, ui) {
   veil(ctx, 0.76); corner(ctx, ui); wallet(ctx, ui.meta);
   txt(ctx, String(sim.score), W / 2, 130, 110, result.record ? PAL.yellow : PAL.white, 'center', 900);
-  txt(ctx, result.record ? 'NOUVEAU RECORD' : sim.score === result.best ? `record égalé : ${result.best}` : `record ${result.best}  ·  il te manquait ${result.best - sim.score}`, W / 2, 206, 18, result.record ? PAL.yellow : GREY);
+  txt(ctx, result.record ? 'NOUVEAU RECORD' : sim.score === result.best ? `record égalé : ${result.best}` : `record ${level(sim.lv.id).name} : ${result.best}  ·  il te manquait ${result.best - sim.score}`, W / 2, 206, 18, result.record ? PAL.yellow : GREY);
   const stats = [['MULT MAX', `x${sim.maxMult}`], ['KILLS', sim.kills], ['CHAÎNE', `x${sim.bestChain}`], ['FRÔLEMENTS', sim.grazes], ['CLUTCHS', sim.clutches], ['TEMPS', `${sim.t.toFixed(1)}s`]];
   const cw = 140, x0 = W / 2 - (stats.length * cw) / 2 + cw / 2;
   stats.forEach(([k, v], i) => { txt(ctx, String(v), x0 + i * cw, 262, 24, PAL.cyan); txt(ctx, k, x0 + i * cw, 288, 11, GREY, 'center', 600); });
@@ -170,7 +197,8 @@ export function drawOver(ctx, t, sim, result, ready, ui) {
   txt(ctx, `+${r.shards} ◆   ·   +${r.xp} XP`, W / 2, 350, 16, PAL.yellow);
   passBar(ctx, pi, W / 2 - 200, 368, 400);
   txt(ctx, pi.max ? 'pass terminé' : r.tierUp ? `PALIER ${pi.tier} ATTEINT  ·  récompense à prendre dans le pass` : `pass : encore ${pi.need - pi.into} XP avant le palier ${pi.tier + 1}`, W / 2, 390, 13, r.tierUp ? PAL.yellow : GREY, 'center', 600);
-  if (r.missionsDone.length) txt(ctx, `MISSION RÉUSSIE : ${r.missionsDone.join('  ·  ')}`, W / 2, 410, 13, PAL.cyan);
+  const news = [...(result.newLevels || []).map((n) => `NIVEAU DÉBLOQUÉ : ${n}`), ...(r.newSkins || []).map((n) => `SKIN GAGNÉ : ${n}`), ...r.missionsDone.map((n) => `MISSION RÉUSSIE : ${n}`)];
+  if (news.length) txt(ctx, news.join('   ·   '), W / 2, 410, 13, PAL.cyan);
   if (ready) {
     ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? 'TOUCHE POUR REJOUER' : 'R  OU  CLIC  =  REJOUER', W / 2, 440, 24, PAL.yellow); ctx.globalAlpha = 1;
     button(ctx, 'shop', 'ATELIER', W / 2 - 170, 468, 162, 40, { color: PAL.cyan, size: 14 });

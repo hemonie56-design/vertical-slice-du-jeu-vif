@@ -11,7 +11,23 @@ export const PERMS = [
   { id: 'carte', name: '4e CARTE', desc: '4 cartes au choix au lieu de 3', costs: [2000] },
 ];
 
-export const SKINS = { cyan: '#2ee6d6', ambre: '#ffb347', rose: '#ff7ad9', givre: '#f4f6ff', violet: '#a78bfa', or: '#ffd23f', prisme: '#7dffb0' };
+// Skins : une forme et une couleur (jamais rouge ni jaune, réservés aux dangers).
+// how : comment on l'obtient. pass = palier du pass ; cost = achat en éclats ; feat = exploit en jeu ; premium = pas en vente.
+export const SKINS = {
+  cyan: { name: 'VIF', color: '#2ee6d6', shape: 'losange', how: { start: true } },
+  ambre: { name: 'AMBRE', color: '#ffb347', shape: 'losange', how: { pass: 3 } },
+  rose: { name: 'ROSE', color: '#ff7ad9', shape: 'losange', how: { pass: 6 } },
+  givre: { name: 'GIVRE', color: '#f4f6ff', shape: 'losange', how: { pass: 10 } },
+  fleche: { name: 'FLÈCHE', color: '#2ee6d6', shape: 'fleche', how: { cost: 400 } },
+  etoile: { name: 'ÉTOILE', color: '#8ab4ff', shape: 'etoile', how: { cost: 900 } },
+  comete: { name: 'COMÈTE', color: '#f4f6ff', shape: 'orbe', how: { feat: 'atteins le x8', label: 'x8' } },
+  eclair: { name: 'ÉCLAIR', color: '#9dff6a', shape: 'eclair', how: { feat: 'survis 60 s', label: '60 s' } },
+  spectre: { name: 'SPECTRE', color: '#c7b8ff', shape: 'anneau', how: { feat: '7 jours de bonus d\'affilée', label: '7 JOURS' } },
+  violet: { name: 'VIOLET', color: '#a78bfa', shape: 'losange', how: { premium: true } },
+  or: { name: 'OR', color: '#e8c36a', shape: 'losange', how: { premium: true } },
+  prisme: { name: 'PRISME', color: '#7dffb0', shape: 'etoile', how: { premium: true } },
+};
+export const SHOP_SKINS = Object.keys(SKINS).filter((id) => !SKINS[id].how.premium);
 
 // Pass de saison : 10 paliers, de plus en plus longs (le premier tombe en 2 ou 3 parties).
 // La voie gratuite se gagne en jouant, et chaque palier atteint se récupère à la main sur l'écran du pass.
@@ -48,7 +64,7 @@ export const MISSIONS = [
 export const MISSION_REWARD = { shards: 40, xp: 60 };
 const mission = (id) => MISSIONS.find((m) => m.id === id);
 
-export const newMeta = () => ({ shards: 0, perm: {}, daily: { last: '', streak: 0 }, pass: { season: PASS.season, xp: 0, claimed: [] }, missions: { day: '', list: [] }, premium: false, skin: 'cyan', skins: ['cyan'] });
+export const newMeta = () => ({ shards: 0, perm: {}, daily: { last: '', streak: 0 }, pass: { season: PASS.season, xp: 0, claimed: [] }, missions: { day: '', list: [] }, premium: false, skin: 'cyan', skins: ['cyan'], level: 'arene', levelBest: {} });
 
 // Répare une sauvegarde ancienne ou abîmée sans rien perdre de valide.
 export function normalizeMeta(m) {
@@ -66,6 +82,8 @@ export function normalizeMeta(m) {
     missions: { day: typeof (m.missions && m.missions.day) === 'string' ? m.missions.day : '',
       list: Array.isArray(m.missions && m.missions.list) ? m.missions.list.filter((x) => x && mission(x.id)).slice(0, 3).map((x) => ({ id: x.id, progress: Math.min(mission(x.id).target, int(x.progress)), done: !!x.done })) : [] },
     premium: false, skin: skins.includes(m.skin) ? m.skin : 'cyan', skins,
+    level: typeof m.level === 'string' ? m.level : 'arene',
+    levelBest: Object.fromEntries(Object.entries(m.levelBest && typeof m.levelBest === 'object' ? m.levelBest : {}).filter(([, v]) => Number.isFinite(v) && v >= 0).map(([k, v]) => [k, Math.floor(v)])),
   };
 }
 
@@ -83,6 +101,14 @@ export function buyPerm(meta, id) {
   return true;
 }
 
+export function buySkin(meta, id) {
+  const cost = SKINS[id] && SKINS[id].how.cost;
+  if (!cost || meta.skins.includes(id) || meta.shards < cost) return false;
+  meta.shards -= cost; meta.skins.push(id); meta.skin = id;
+  return true;
+}
+function earnSkin(meta, id, out) { if (!meta.skins.includes(id)) { meta.skins.push(id); out.push(SKINS[id].name); } }
+
 export function selectSkin(meta, id) {
   if (!meta.skins.includes(id)) return false;
   meta.skin = id; return true;
@@ -98,6 +124,7 @@ export function claimDaily(meta, today, yesterday) {
   const st = dailyState(meta, today, yesterday);
   if (!st.available) return 0;
   meta.daily = { last: today, streak: st.streak }; meta.shards += st.reward;
+  if (st.streak >= 7) earnSkin(meta, 'spectre', []);
   return st.reward;
 }
 
@@ -112,7 +139,7 @@ export const claimable = (meta) => { const out = []; for (let t = 1; t <= passTi
 
 function grant(meta, reward, out) {
   if (reward.shards) { meta.shards += reward.shards; out.push(`+${reward.shards} éclats`); }
-  if (reward.skin && !meta.skins.includes(reward.skin)) { meta.skins.push(reward.skin); out.push(`couleur ${reward.skin.toUpperCase()}`); }
+  if (reward.skin && !meta.skins.includes(reward.skin)) { meta.skins.push(reward.skin); out.push(`skin ${SKINS[reward.skin].name}`); }
 }
 // Récupère la récompense d'un palier atteint. Renvoie ce qui a été obtenu, ou null si rien à prendre.
 export function claimTier(meta, t) {
@@ -146,7 +173,10 @@ export function applyRun(meta, sim, today = '') {
     m.progress = Math.min(def.target, def.mode === 'sum' ? m.progress + v : Math.max(m.progress, v));
     if (m.progress >= def.target) { m.done = true; missionsDone.push(def.label); r.shards += MISSION_REWARD.shards; r.xp += MISSION_REWARD.xp; }
   }
+  const newSkins = [];
+  if (sim.maxMult >= 8) earnSkin(meta, 'comete', newSkins);
+  if (sim.t >= 60) earnSkin(meta, 'eclair', newSkins);
   meta.shards += r.shards;
   meta.pass.xp = Math.min(PASS_MAX_XP, meta.pass.xp + r.xp);
-  return { ...r, missionsDone, tierUp: passTier(meta) > before, pass: passInfo(meta), toClaim: claimable(meta).length };
+  return { ...r, missionsDone, newSkins, tierUp: passTier(meta) > before, pass: passInfo(meta), toClaim: claimable(meta).length };
 }

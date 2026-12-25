@@ -9,6 +9,7 @@ const FILES = [
   'src/audio/sfx.js',
   'src/engine/config.js',
   'src/engine/entities.js',
+  'src/engine/levels.js',
   'src/engine/meta.js',
   'src/engine/rng.js',
   'src/engine/sim.js',

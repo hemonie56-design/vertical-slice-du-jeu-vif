@@ -6,6 +6,7 @@ import { addEnemy, addBullet } from '../src/engine/entities.js';
 import { makeRng } from '../src/engine/rng.js';
 import { choose, reroll, rollChoice, UPGRADES } from '../src/engine/upgrades.js';
 import * as M from '../src/engine/meta.js';
+import { LEVELS, levelRules, levelUnlocked } from '../src/engine/levels.js';
 
 const DT = CFG.DT;
 const still = (s) => ({ ax: s.player.x, ay: s.player.y, dash: false });
@@ -308,4 +309,34 @@ test('une sauvegarde trafiquée est ramenée à des valeurs valides', () => {
   assert.equal(m.shards, 0); assert.equal(m.perm.garde, 1); assert.equal(m.perm.triche, undefined);
   assert.equal(m.premium, false); assert.equal(m.pass.xp, 0); assert.deepEqual(m.pass.claimed, [3]);
   assert.deepEqual(M.normalizeMeta(null), M.newMeta());
+});
+
+// ---------- Niveaux et skins ----------
+test('niveaux : chacun change vraiment le mélange d\'ennemis, et reste jouable par le bot', () => {
+  const mix = (id) => { const kinds = { chaser: 0, charger: 0, shooter: 0 }, seen = new Set(); const s = createSim(11, {}, id);
+    for (let i = 0; i < 25 / DT; i++) { if (s.choice) choose(s, 0); s.player.grace = 1; step(s, still(s), DT); for (const e of s.enemies) if (!seen.has(e.id)) { seen.add(e.id); kinds[e.kind]++; } s.events.length = 0; }
+    return { ...kinds, n: seen.size }; };
+  const a = mix('arene'), e = mix('essaim'), m = mix('mitraille'), r = mix('ruee');
+  assert.deepEqual([e.charger, e.shooter], [0, 0]); assert.ok(e.n > a.n * 1.3, `essaim plus dense (${e.n} contre ${a.n})`);
+  assert.ok(m.shooter > a.shooter && m.shooter >= 5, `mitraille : ${m.shooter} tireurs`);
+  assert.ok(r.charger > a.charger && r.charger >= 5, `ruée : ${r.charger} chargeurs`);
+  assert.equal(levelRules('inconnu').id, 'arene', 'niveau inconnu : retour à l\'arène');
+});
+
+test('niveaux : déblocage par le record du niveau précédent', () => {
+  const m = M.newMeta();
+  assert.deepEqual(LEVELS.map((l) => levelUnlocked(m, l.id)), [true, false, false, false]);
+  m.levelBest.arene = LEVELS[1].unlock.score; assert.equal(levelUnlocked(m, 'essaim'), true); assert.equal(levelUnlocked(m, 'mitraille'), false);
+});
+
+test('skins : achat, exploits, et jamais de rouge ni de jaune', () => {
+  const m = M.newMeta();
+  assert.equal(M.buySkin(m, 'fleche'), false, 'pas assez d\'éclats');
+  m.shards = 400; assert.equal(M.buySkin(m, 'fleche'), true); assert.deepEqual([m.shards, m.skin], [0, 'fleche']);
+  m.shards = 9999; assert.equal(M.buySkin(m, 'fleche'), false, 'déjà possédé'); assert.equal(M.buySkin(m, 'comete'), false, 'ne s\'achète pas'); assert.equal(M.buySkin(m, 'or'), false, 'premium');
+  let r = M.applyRun(m, { score: 0, maxMult: 8, t: 20, kills: 0 }, 'j'); assert.deepEqual(r.newSkins, ['COMÈTE']);
+  r = M.applyRun(m, { score: 0, maxMult: 8, t: 61, kills: 0 }, 'j'); assert.deepEqual(r.newSkins, ['ÉCLAIR'], 'un exploit ne se gagne qu\'une fois');
+  const d = M.newMeta(); for (let i = 1; i <= 7; i++) M.claimDaily(d, `j${i}`, `j${i - 1}`); assert.ok(d.skins.includes('spectre'));
+  for (const [id, k] of Object.entries(M.SKINS)) { const [R, G, B] = [1, 3, 5].map((i) => parseInt(k.color.slice(i, i + 2), 16));
+    assert.ok(!(R > 220 && G < 110), `${id} trop proche du rouge des ennemis`); assert.ok(!(R > 240 && G > 190 && B < 110), `${id} trop proche du jaune des balles`); }
 });
