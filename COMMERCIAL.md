@@ -8,9 +8,10 @@
 | Monnaie | éclats (◆) gagnés à chaque run : score/100 + 3 × mult max + 2 par vague | `engine/meta.js` |
 | Atelier | 5 améliorations permanentes, 9 niveaux, 8 650 ◆ au total | `engine/meta.js` |
 | Bonus de connexion | 1 fois par jour, série de 7 jours (30 à 200 ◆), retour au jour 1 si un jour est manqué | `engine/meta.js` |
-| Pass de saison | 10 paliers de 700 XP, voie gratuite active (◆ et 3 couleurs), voie premium affichée verrouillée | `engine/meta.js` |
+| Pass de saison | 10 paliers progressifs (80 à 650 XP), récompenses à prendre à la main, voie premium affichée verrouillée | `engine/meta.js` |
+| Missions du jour | 3 par jour tirées de la date, 40 ◆ et 60 XP chacune | `engine/meta.js` |
 
-Repère bot (200 runs, cartes prises au hasard) : 61 s et ~100 ◆ par run. Atelier complet ≈ 85 runs, pass complet ≈ 100 runs.
+Repères : un débutant (15 s par partie) atteint le premier palier du pass en 2 ou 3 parties ; le bot (61 s) gagne ~100 ◆ par partie, soit ~85 parties pour l'atelier complet.
 Ces rythmes sont calculés, pas ressentis : ils sont à régler après playtest humain.
 
 ## Ce qui n'existe pas encore : la vente

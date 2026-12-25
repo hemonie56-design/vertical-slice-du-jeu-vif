@@ -2,7 +2,7 @@
 // Chaque écran déclare ses boutons en les dessinant ; hit(pos) dit lequel est sous le pointeur.
 import { CFG } from '../engine/config.js';
 import { upgrade } from '../engine/upgrades.js';
-import { PERMS, PASS, SKINS, permLevel, permCost, passTier } from '../engine/meta.js';
+import { PERMS, PASS, SKINS, MISSIONS, MISSION_REWARD, permLevel, permCost, passInfo, claimable } from '../engine/meta.js';
 import { PAL, FONT } from '../render/palette.js';
 
 const { W, H } = CFG;
@@ -64,6 +64,26 @@ export function drawChoice(ctx, sim, ui) {
   if (sim.rerolls > 0) button(ctx, 'reroll', `RELANCER LES CARTES (${sim.rerolls})`, W / 2 - 160, 400, 320, 44, { color: PAL.yellow, size: 14 });
 }
 
+// Missions du jour : libellé, barre de progression, récompense.
+function missionPanel(ctx, list, x, y) {
+  if (!list.length) return;
+  const w = 268, h = 34 + list.length * 40;
+  ctx.fillStyle = 'rgba(20,24,51,0.92)'; ctx.fillRect(x, y, w, h);
+  txt(ctx, 'MISSIONS DU JOUR', x + 12, y + 17, 12, PAL.yellow, 'left');
+  txt(ctx, `◆${MISSION_REWARD.shards} + ${MISSION_REWARD.xp} XP`, x + w - 12, y + 17, 11, GREY, 'right', 600);
+  list.forEach((m, i) => {
+    const def = MISSIONS.find((d) => d.id === m.id), yy = y + 34 + i * 40;
+    txt(ctx, def.label, x + 12, yy + 10, 12, m.done ? PAL.cyan : PAL.white, 'left', 600);
+    txt(ctx, m.done ? 'FAIT' : `${m.progress}/${def.target}`, x + w - 12, yy + 10, 12, m.done ? PAL.cyan : GREY, 'right');
+    ctx.fillStyle = PAL.ink; ctx.fillRect(x + 12, yy + 22, w - 24, 5);
+    ctx.fillStyle = PAL.cyan; ctx.fillRect(x + 12, yy + 22, (w - 24) * (m.progress / def.target), 5);
+  });
+}
+function passBar(ctx, info, x, y, w) {
+  ctx.fillStyle = PAL.ink; ctx.fillRect(x, y, w, 8);
+  ctx.fillStyle = PAL.cyan; ctx.fillRect(x, y, w * (info.max ? 1 : info.into / info.need), 8);
+}
+
 export function drawTitle(ctx, t, save, ui) {
   if (ui.art) { ctx.drawImage(ui.art, 0, 0, W, H); veil(ctx, 0.66); } else veil(ctx, 0.82); corner(ctx, ui); wallet(ctx, save.meta);
   txt(ctx, 'VIF', W / 2, 130, 120, PAL.white, 'center', 900);
@@ -75,7 +95,9 @@ export function drawTitle(ctx, t, save, ui) {
   button(ctx, 'play', ui.portrait ? 'TOURNE TON TÉLÉPHONE' : 'JOUER', W / 2 - 170, 322, 340, 70, { color: PAL.yellow, size: 30 });
   ctx.globalAlpha = 1;
   button(ctx, 'shop', 'ATELIER', W / 2 - 170, 410, 162, 46, { color: PAL.cyan });
-  button(ctx, 'pass', `PASS  ·  ${passTier(save.meta)}/${PASS.tiers.length}`, W / 2 + 8, 410, 162, 46, { color: PAL.cyan });
+  const waiting = claimable(save.meta).length;
+  button(ctx, 'pass', waiting ? `PASS  ·  ${waiting} À PRENDRE` : `PASS  ·  ${passInfo(save.meta).tier}/${PASS.tiers.length}`, W / 2 + 8, 410, 162, 46, { color: waiting ? PAL.yellow : PAL.cyan, size: waiting ? 13 : 16 });
+  missionPanel(ctx, ui.missions, 24, 316);
   if (ui.install === 'prompt') button(ctx, 'install', 'INSTALLER SUR CET APPAREIL', W / 2 - 170, 468, 340, 34, { color: PAL.white, size: 13 });
   else if (ui.install === 'ios') txt(ctx, 'pour installer : bouton Partager, puis « Sur l\'écran d\'accueil »', W / 2, 486, 13, PAL.white, 'center', 600);
   else txt(ctx, ui.touch ? (ui.relative ? 'glisse n\'importe où = pousser la visée   ·   tap = dash' : 'glisse = bouger   ·   touche = dash') : 'souris = bouger   ·   clic / espace = dash   ·   M = son', W / 2, 486, 13, GREY, 'center', 600);
@@ -107,30 +129,32 @@ export function drawShop(ctx, save, ui) {
 }
 
 export function drawPass(ctx, save, ui) {
-  const meta = save.meta, tier = passTier(meta), n = PASS.tiers.length, max = n * PASS.xpPerTier;
+  const meta = save.meta, info = passInfo(meta), n = PASS.tiers.length, open = claimable(meta);
   veil(ctx, 0.92); corner(ctx, ui); wallet(ctx, meta);
   txt(ctx, `PASS  ·  SAISON ${PASS.season}`, W / 2, 44, 34, PAL.white, 'center', 900);
-  txt(ctx, `palier ${tier}/${n}  ·  ${meta.pass.xp}/${max} XP  ·  chaque run rapporte 10 XP + 1 par seconde survécue`, W / 2, 78, 13, GREY, 'center', 600);
+  txt(ctx, info.max ? 'pass terminé, bravo' : `palier ${info.tier}/${n}  ·  encore ${info.need - info.into} XP avant le palier ${info.tier + 1}  ·  jouer et finir des missions rapporte de l'XP`, W / 2, 78, 13, GREY, 'center', 600);
   const x0 = 60, cw = (W - 120) / n;
   ctx.fillStyle = PAL.ink; ctx.fillRect(x0, 104, W - 120, 8);
-  ctx.fillStyle = PAL.cyan; ctx.fillRect(x0, 104, (W - 120) * (meta.pass.xp / max), 8);
+  ctx.fillStyle = PAL.cyan; ctx.fillRect(x0, 104, cw * (info.tier + (info.max ? 0 : info.into / info.need)), 8);
   txt(ctx, 'GRATUIT', x0, 136, 12, PAL.cyan, 'left');
   txt(ctx, 'PREMIUM  ·  pas encore en vente', x0, 286, 12, GREY, 'left');
   PASS.tiers.forEach((t, i) => {
-    const x = x0 + i * cw, got = i < tier;
-    txt(ctx, String(i + 1), x + cw / 2, 124, 11, got ? PAL.cyan : GREY);
+    const x = x0 + i * cw, reached = i < info.tier, take = open.includes(i + 1);
+    txt(ctx, String(i + 1), x + cw / 2, 124, 11, reached ? PAL.cyan : GREY);
     ctx.fillStyle = PANEL; ctx.fillRect(x + 4, 150, cw - 8, 110);
-    ctx.strokeStyle = got ? PAL.cyan : PAL.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 5, 151, cw - 10, 108);
-    if (t.free.skin) { ctx.fillStyle = SKINS[t.free.skin]; ctx.fillRect(x + cw / 2 - 14, 172, 28, 22); }
-    txt(ctx, rewardLabel(t.free), x + cw / 2, t.free.skin ? 214 : 196, 13, got ? PAL.white : GREY);
-    txt(ctx, got ? 'obtenu' : '', x + cw / 2, 242, 10, PAL.cyan, 'center', 600);
+    ctx.strokeStyle = take ? PAL.yellow : reached ? PAL.cyan : PAL.ink; ctx.lineWidth = take ? 3 : 2; ctx.strokeRect(x + 5, 151, cw - 10, 108);
+    if (t.free.skin) { ctx.fillStyle = SKINS[t.free.skin]; ctx.fillRect(x + cw / 2 - 14, 164, 28, 22); }
+    txt(ctx, rewardLabel(t.free), x + cw / 2, t.free.skin ? 202 : 184, 13, reached ? PAL.white : GREY);
+    if (take) button(ctx, `claim:${i + 1}`, 'PRENDRE', x + 8, 224, cw - 16, 30, { color: PAL.yellow, size: 11 });
+    else txt(ctx, reached ? 'obtenu' : `${PASS.cost[i]} XP`, x + cw / 2, 240, 10, reached ? PAL.cyan : GREY, 'center', 600);
     ctx.globalAlpha = 0.45;
     ctx.fillStyle = PANEL; ctx.fillRect(x + 4, 300, cw - 8, 110);
-    ctx.strokeStyle = PAL.ink; ctx.strokeRect(x + 5, 301, cw - 10, 108);
+    ctx.strokeStyle = PAL.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 5, 301, cw - 10, 108);
     if (t.premium.skin) { ctx.fillStyle = SKINS[t.premium.skin]; ctx.fillRect(x + cw / 2 - 14, 322, 28, 22); }
     txt(ctx, rewardLabel(t.premium), x + cw / 2, t.premium.skin ? 364 : 346, 13, GREY);
     ctx.globalAlpha = 1;
   });
+  if (open.length) txt(ctx, 'touche PRENDRE pour récupérer tes récompenses', W / 2, 440, 14, PAL.yellow);
   button(ctx, 'back', 'RETOUR', W / 2 - 100, 480, 200, 44);
 }
 
@@ -142,13 +166,15 @@ export function drawOver(ctx, t, sim, result, ready, ui) {
   const cw = 140, x0 = W / 2 - (stats.length * cw) / 2 + cw / 2;
   stats.forEach(([k, v], i) => { txt(ctx, String(v), x0 + i * cw, 262, 24, PAL.cyan); txt(ctx, k, x0 + i * cw, 288, 11, GREY, 'center', 600); });
   txt(ctx, `run n°${result.n}  ·  tué par ${KILLER[ui.by] || '?'}`, W / 2, 322, 13, PAL.red, 'center', 600);
-  const r = result.reward;
-  txt(ctx, `+${r.shards} ◆   ·   +${r.xp} XP de pass (palier ${r.tier}/${PASS.tiers.length})`, W / 2, 354, 16, PAL.yellow);
-  if (r.unlocked.length) txt(ctx, `PALIER ATTEINT : ${r.unlocked.join('  ·  ')}`, W / 2, 380, 14, PAL.cyan);
+  const r = result.reward, pi = r.pass;
+  txt(ctx, `+${r.shards} ◆   ·   +${r.xp} XP`, W / 2, 350, 16, PAL.yellow);
+  passBar(ctx, pi, W / 2 - 200, 368, 400);
+  txt(ctx, pi.max ? 'pass terminé' : r.tierUp ? `PALIER ${pi.tier} ATTEINT  ·  récompense à prendre dans le pass` : `pass : encore ${pi.need - pi.into} XP avant le palier ${pi.tier + 1}`, W / 2, 390, 13, r.tierUp ? PAL.yellow : GREY, 'center', 600);
+  if (r.missionsDone.length) txt(ctx, `MISSION RÉUSSIE : ${r.missionsDone.join('  ·  ')}`, W / 2, 410, 13, PAL.cyan);
   if (ready) {
-    ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? 'TOUCHE POUR REJOUER' : 'R  OU  CLIC  =  REJOUER', W / 2, 428, 26, PAL.yellow); ctx.globalAlpha = 1;
+    ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? 'TOUCHE POUR REJOUER' : 'R  OU  CLIC  =  REJOUER', W / 2, 440, 24, PAL.yellow); ctx.globalAlpha = 1;
     button(ctx, 'shop', 'ATELIER', W / 2 - 170, 468, 162, 40, { color: PAL.cyan, size: 14 });
-    button(ctx, 'pass', 'PASS', W / 2 + 8, 468, 162, 40, { color: PAL.cyan, size: 14 });
+    button(ctx, 'pass', r.toClaim ? `PASS  ·  ${r.toClaim} À PRENDRE` : 'PASS', W / 2 + 8, 468, 162, 40, { color: r.toClaim ? PAL.yellow : PAL.cyan, size: r.toClaim ? 12 : 14 });
   }
   if (!ui.touch) txt(ctx, ui.copied ? 'journal copié' : 'L = copier le journal', W - 20, H - 26, 11, GREY, 'right', 600);
 }

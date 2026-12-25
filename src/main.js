@@ -8,7 +8,7 @@ import { fitView, drawWorld } from './render/renderer.js';
 import { beginUi, hit, drawHud, drawChoice, drawTitle, drawShop, drawPass, drawOver, inSoundZone } from './ui/screens.js';
 import { audioUnlock, audioToggle, audioMuted, sfxEvent } from './audio/sfx.js';
 import { createInput } from './platform/input.js';
-import { loadSave, recordRun, logMarkdown, daily, claimDailyBonus, buy, setSkin } from './platform/storage.js';
+import { loadSave, recordRun, logMarkdown, daily, claimDailyBonus, buy, setSkin, claimPass, missions } from './platform/storage.js';
 import { setVariant } from './platform/variants.js';
 import { initInstall, installState, promptInstall } from './platform/install.js';
 
@@ -68,6 +68,7 @@ input.onAction = (pos) => {
     if (id === 'back') app.state = app.from;
     else if (id && id.startsWith('buy:')) { if (buy(id.slice(4))) sfxEvent({ type: 'reward' }); }
     else if (id && id.startsWith('skin:')) { if (setSkin(id.slice(5))) sfxEvent({ type: 'ui' }); }
+    else if (id && id.startsWith('claim:')) { if (claimPass(Number(id.slice(6)))) sfxEvent({ type: 'reward' }); }
   } else if (app.state === 'over' && app.overT > RETRY_LOCK) {
     if (id === 'shop' || id === 'pass') open(id); else startRun();
   }
@@ -111,7 +112,7 @@ function frame(now) {
   }
   const save = loadSave();
   const ui = { touch: input.touch, relative: input.relative, muted: audioMuted(), variant, portrait: canvas.clientHeight > canvas.clientWidth,
-    by: app.by, copied: app.copied, resume: app.resume, meta: save.meta, daily: daily(), install: installState(), art: art.complete && art.naturalWidth ? art : null };
+    by: app.by, copied: app.copied, resume: app.resume, meta: save.meta, daily: daily(), missions: missions(), install: installState(), art: art.complete && art.naturalWidth ? art : null };
   drawWorld(ctx, view, sim, fx, app.state === 'run' && !sim.choice ? { x: input.ax, y: input.ay } : null, SKINS[save.meta.skin]);
   beginUi();
   if (app.state === 'run') { drawHud(ctx, sim, app.best, ui); if (sim.choice) drawChoice(ctx, sim, ui); }

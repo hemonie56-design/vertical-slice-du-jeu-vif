@@ -265,20 +265,46 @@ test('atelier : on ne paie que si on a assez, et jamais au-delà du niveau max',
   assert.deepEqual(M.loadoutFrom(m), { heat: 0, shield: 1, rerolls: 0, choices: 3 });
 });
 
-test('pass : les paliers gratuits tombent une seule fois, la voie premium jamais', () => {
-  const m = M.newMeta(), run = { score: 0, maxMult: 1, t: M.PASS.xpPerTier - 5 };
-  const r1 = M.applyRun(m, run); // un palier et 5 XP
-  assert.equal(r1.tier, 1); assert.deepEqual(r1.unlocked, ['+50 éclats']);
-  const before = m.shards; const r2 = M.applyRun(m, { score: 0, maxMult: 1, t: 0 });
-  assert.deepEqual(r2.unlocked, []); assert.equal(m.shards, before + r2.shards);
-  for (let i = 0; i < 30; i++) M.applyRun(m, run);
-  assert.equal(M.passTier(m), 10); assert.equal(m.pass.xp, 10 * M.PASS.xpPerTier, 'XP plafonnée');
+test('pass : paliers progressifs, récompense prise à la main et une seule fois, voie premium jamais', () => {
+  const m = M.newMeta();
+  assert.deepEqual(M.passInfo(m), { tier: 0, into: 0, need: M.PASS.cost[0], max: false });
+  m.pass.xp = M.PASS.cost[0] + 10;
+  assert.deepEqual(M.passInfo(m), { tier: 1, into: 10, need: M.PASS.cost[1], max: false });
+  assert.deepEqual(M.claimable(m), [1]); assert.equal(m.shards, 0, 'rien n\'est donné avant d\'être pris');
+  assert.deepEqual(M.claimTier(m, 1), ['+50 éclats']); assert.equal(m.shards, 50);
+  assert.equal(M.claimTier(m, 1), null, 'pas deux fois'); assert.equal(M.claimTier(m, 2), null, 'palier pas encore atteint');
+  m.pass.xp = 10 ** 9; const r = M.applyRun(m, { score: 0, maxMult: 1, t: 10 });
+  assert.equal(m.pass.xp, M.PASS_MAX_XP, 'XP plafonnée'); assert.equal(r.pass.max, true);
+  for (const t of M.claimable(m)) M.claimTier(m, t);
   assert.deepEqual(m.skins.sort(), ['ambre', 'cyan', 'givre', 'rose']);
   assert.ok(!m.skins.includes('or') && !m.skins.includes('prisme'), 'aucune récompense premium');
 });
 
+test('un débutant atteint le premier palier du pass en 3 parties au plus', () => {
+  const m = M.newMeta(), novice = { score: 300, maxMult: 2, t: 15, kills: 3, grazes: 8, clutches: 0, bestChain: 1 };
+  let n = 0; while (M.passTier(m) < 1) { M.applyRun(m, novice, 'jour'); n++; }
+  assert.ok(n <= 3, `${n} parties`);
+});
+
+test('missions du jour : 3 distinctes, mêmes pour une même date, progression et récompense une seule fois', () => {
+  const a = M.newMeta(), b = M.newMeta();
+  assert.equal(M.rollMissions(a, '2026-12-25'), true); M.rollMissions(b, '2026-12-25');
+  assert.deepEqual(a.missions.list, b.missions.list); assert.equal(new Set(a.missions.list.map((x) => x.id)).size, 3);
+  assert.equal(M.rollMissions(a, '2026-12-25'), false, 'pas de nouveau tirage le même jour');
+  const m = M.newMeta(); m.missions = { day: 'j', list: [{ id: 'kills', progress: 0, done: false }, { id: 'mult', progress: 0, done: false }, { id: 'runs', progress: 0, done: false }] };
+  const run = { score: 0, maxMult: 3, t: 5, kills: 12, grazes: 0, clutches: 0, bestChain: 0 };
+  let r = M.applyRun(m, run, 'j'); assert.deepEqual(r.missionsDone, []); assert.deepEqual(m.missions.list.map((x) => x.progress), [12, 3, 1]);
+  const base = M.runRewards(m, run);
+  r = M.applyRun(m, { ...run, maxMult: 5 }, 'j');
+  assert.deepEqual(r.missionsDone, ['Tue 20 ennemis', 'Atteins le x4']);
+  assert.equal(r.shards, M.runRewards(m, { ...run, maxMult: 5 }).shards + 2 * M.MISSION_REWARD.shards);
+  r = M.applyRun(m, { ...run, maxMult: 5 }, 'j'); assert.deepEqual(r.missionsDone, [], 'déjà récompensées');
+  M.applyRun(m, run, 'lendemain'); assert.equal(m.missions.day, 'lendemain'); assert.ok(m.missions.list.every((x) => x.progress <= 12));
+});
+
 test('une sauvegarde trafiquée est ramenée à des valeurs valides', () => {
-  const m = M.normalizeMeta({ shards: -50, perm: { garde: 99, triche: 5 }, premium: true, skin: 'prisme', skins: ['prisme', 'nimporte'], pass: { season: 1, xp: 'beaucoup', claimed: [0, 3, 99] } });
+  const m = M.normalizeMeta({ shards: -50, perm: { garde: 99, triche: 5 }, premium: true, skin: 'prisme', skins: ['prisme', 'nimporte'], pass: { season: 1, xp: 'beaucoup', claimed: [0, 3, 99] }, missions: { day: 5, list: [{ id: 'kills', progress: 9999 }, { id: 'faux' }] } });
+  assert.deepEqual(m.missions, { day: '', list: [{ id: 'kills', progress: 20, done: false }] });
   assert.equal(m.shards, 0); assert.equal(m.perm.garde, 1); assert.equal(m.perm.triche, undefined);
   assert.equal(m.premium, false); assert.equal(m.pass.xp, 0); assert.deepEqual(m.pass.claimed, [3]);
   assert.deepEqual(M.normalizeMeta(null), M.newMeta());

@@ -13,10 +13,11 @@ export const PERMS = [
 
 export const SKINS = { cyan: '#2ee6d6', ambre: '#ffb347', rose: '#ff7ad9', givre: '#f4f6ff', violet: '#a78bfa', or: '#ffd23f', prisme: '#7dffb0' };
 
-// Pass de saison : 10 paliers. La voie gratuite se gagne en jouant. La voie premium n'est pas en vente
-// dans cette version : elle est affichée verrouillée, et rien ici ne permet de l'activer.
+// Pass de saison : 10 paliers, de plus en plus longs (le premier tombe en 2 ou 3 parties).
+// La voie gratuite se gagne en jouant, et chaque palier atteint se récupère à la main sur l'écran du pass.
+// La voie premium n'est pas en vente dans cette version : elle est affichée verrouillée, et rien ici ne permet de l'activer.
 export const PASS = {
-  season: 1, xpPerTier: 700,
+  season: 1, cost: [80, 120, 160, 200, 260, 320, 400, 480, 560, 650],
   tiers: [
     { free: { shards: 50 }, premium: { shards: 150 } },
     { free: { shards: 60 }, premium: { skin: 'violet' } },
@@ -30,8 +31,24 @@ export const PASS = {
     { free: { skin: 'givre' }, premium: { skin: 'prisme' } },
   ],
 };
+export const PASS_MAX_XP = PASS.cost.reduce((a, b) => a + b, 0);
 
-export const newMeta = () => ({ shards: 0, perm: {}, daily: { last: '', streak: 0 }, pass: { season: PASS.season, xp: 0, claimed: [] }, premium: false, skin: 'cyan', skins: ['cyan'] });
+// Missions du jour : 3 par jour, tirées de cette liste d'après la date (les mêmes pour tout le monde ce jour-là).
+// mode 'sum' : cumul sur toutes les parties du jour ; mode 'best' : à réussir en une seule partie.
+export const MISSIONS = [
+  { id: 'graze', label: 'Frôle 25 fois', stat: 'grazes', mode: 'sum', target: 25 },
+  { id: 'kills', label: 'Tue 20 ennemis', stat: 'kills', mode: 'sum', target: 20 },
+  { id: 'clutch', label: 'Réussis 3 clutchs', stat: 'clutches', mode: 'sum', target: 3 },
+  { id: 'mult', label: 'Atteins le x4', stat: 'maxMult', mode: 'best', target: 4 },
+  { id: 'time', label: 'Survis 40 s', stat: 't', mode: 'best', target: 40 },
+  { id: 'chain', label: 'Enchaîne 3 kills', stat: 'bestChain', mode: 'best', target: 3 },
+  { id: 'runs', label: 'Joue 5 parties', stat: 'runs', mode: 'sum', target: 5 },
+  { id: 'score', label: 'Marque 1500 points', stat: 'score', mode: 'best', target: 1500 },
+];
+export const MISSION_REWARD = { shards: 40, xp: 60 };
+const mission = (id) => MISSIONS.find((m) => m.id === id);
+
+export const newMeta = () => ({ shards: 0, perm: {}, daily: { last: '', streak: 0 }, pass: { season: PASS.season, xp: 0, claimed: [] }, missions: { day: '', list: [] }, premium: false, skin: 'cyan', skins: ['cyan'] });
 
 // Répare une sauvegarde ancienne ou abîmée sans rien perdre de valide.
 export function normalizeMeta(m) {
@@ -46,6 +63,8 @@ export function normalizeMeta(m) {
     shards: int(m.shards), perm,
     daily: { last: typeof (m.daily && m.daily.last) === 'string' ? m.daily.last : '', streak: int(m.daily && m.daily.streak) },
     pass: { season: PASS.season, xp: sameSeason ? int(m.pass.xp) : 0, claimed: sameSeason && Array.isArray(m.pass.claimed) ? m.pass.claimed.filter((t) => Number.isInteger(t) && t >= 1 && t <= PASS.tiers.length) : [] },
+    missions: { day: typeof (m.missions && m.missions.day) === 'string' ? m.missions.day : '',
+      list: Array.isArray(m.missions && m.missions.list) ? m.missions.list.filter((x) => x && mission(x.id)).slice(0, 3).map((x) => ({ id: x.id, progress: Math.min(mission(x.id).target, int(x.progress)), done: !!x.done })) : [] },
     premium: false, skin: skins.includes(m.skin) ? m.skin : 'cyan', skins,
   };
 }
@@ -82,27 +101,52 @@ export function claimDaily(meta, today, yesterday) {
   return st.reward;
 }
 
-export const passTier = (meta) => Math.min(PASS.tiers.length, Math.floor(meta.pass.xp / PASS.xpPerTier));
+// Où en est le pass : palier atteint, XP dans le palier en cours, XP qu'il demande.
+export function passInfo(meta) {
+  let left = Math.min(meta.pass.xp, PASS_MAX_XP), tier = 0;
+  while (tier < PASS.cost.length && left >= PASS.cost[tier]) { left -= PASS.cost[tier]; tier++; }
+  return { tier, into: tier < PASS.cost.length ? left : 0, need: PASS.cost[tier] ?? 0, max: tier >= PASS.cost.length };
+}
+export const passTier = (meta) => passInfo(meta).tier;
+export const claimable = (meta) => { const out = []; for (let t = 1; t <= passTier(meta); t++) if (!meta.pass.claimed.includes(t)) out.push(t); return out; };
 
 function grant(meta, reward, out) {
   if (reward.shards) { meta.shards += reward.shards; out.push(`+${reward.shards} éclats`); }
-  if (reward.skin && !meta.skins.includes(reward.skin)) { meta.skins.push(reward.skin); out.push(`skin ${reward.skin.toUpperCase()}`); }
+  if (reward.skin && !meta.skins.includes(reward.skin)) { meta.skins.push(reward.skin); out.push(`couleur ${reward.skin.toUpperCase()}`); }
+}
+// Récupère la récompense d'un palier atteint. Renvoie ce qui a été obtenu, ou null si rien à prendre.
+export function claimTier(meta, t) {
+  if (!claimable(meta).includes(t)) return null;
+  const out = [];
+  meta.pass.claimed.push(t);
+  grant(meta, PASS.tiers[t - 1].free, out);
+  if (meta.premium) grant(meta, PASS.tiers[t - 1].premium, out);
+  return out;
 }
 
-// Ce qu'une run rapporte. Lu depuis l'état final de la simulation.
+// Tire les 3 missions du jour si la date a changé. Aucun hasard : tout vient de la date.
+export function rollMissions(meta, today) {
+  if (!today || meta.missions.day === today) return false;
+  let h = 0; for (const c of today) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  meta.missions = { day: today, list: [0, 1, 2].map((i) => ({ id: MISSIONS[(h + i * 3) % MISSIONS.length].id, progress: 0, done: false })) };
+  return true;
+}
+
+// Ce qu'une partie rapporte. Lu depuis l'état final de la simulation.
 export function runRewards(meta, sim) {
   const base = Math.floor(sim.score / 100) + 3 * sim.maxMult + 2 * Math.floor(sim.t / 10);
-  return { shards: Math.round(base * (1 + 0.1 * permLevel(meta, 'prime'))), xp: 10 + Math.floor(sim.t) };
+  return { shards: Math.round(base * (1 + 0.1 * permLevel(meta, 'prime'))), xp: 15 + Math.floor(sim.t) + 5 * (sim.maxMult - 1) + Math.min(30, sim.kills || 0) };
 }
-export function applyRun(meta, sim) {
-  const r = runRewards(meta, sim), unlocked = [];
-  meta.shards += r.shards;
-  meta.pass.xp = Math.min(PASS.tiers.length * PASS.xpPerTier, meta.pass.xp + r.xp);
-  for (let t = 1; t <= passTier(meta); t++) {
-    if (meta.pass.claimed.includes(t)) continue;
-    meta.pass.claimed.push(t);
-    grant(meta, PASS.tiers[t - 1].free, unlocked);
-    if (meta.premium) grant(meta, PASS.tiers[t - 1].premium, unlocked);
+export function applyRun(meta, sim, today = '') {
+  const r = runRewards(meta, sim), before = passTier(meta), missionsDone = [];
+  rollMissions(meta, today);
+  for (const m of meta.missions.list) {
+    if (m.done) continue;
+    const def = mission(m.id), v = def.stat === 'runs' ? 1 : Math.floor(sim[def.stat] || 0);
+    m.progress = Math.min(def.target, def.mode === 'sum' ? m.progress + v : Math.max(m.progress, v));
+    if (m.progress >= def.target) { m.done = true; missionsDone.push(def.label); r.shards += MISSION_REWARD.shards; r.xp += MISSION_REWARD.xp; }
   }
-  return { ...r, unlocked, tier: passTier(meta) };
+  meta.shards += r.shards;
+  meta.pass.xp = Math.min(PASS_MAX_XP, meta.pass.xp + r.xp);
+  return { ...r, missionsDone, tierUp: passTier(meta) > before, pass: passInfo(meta), toClaim: claimable(meta).length };
 }
