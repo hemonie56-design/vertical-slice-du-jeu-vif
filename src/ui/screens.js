@@ -1,18 +1,18 @@
 // Écrans et HUD. Ne lit que des valeurs déjà calculées ; aucune règle de jeu ici.
 // Chaque écran déclare ses boutons en les dessinant ; hit(pos) dit lequel est sous le pointeur.
+// Repère : 960 x 540. Sur un téléphone, 40 px d'ici font environ 27 px réels : cibles de 48 et textes de 14 au minimum.
 import { CFG } from '../engine/config.js';
 import { upgrade } from '../engine/upgrades.js';
-import { PERMS, PASS, SKINS, SHOP_SKINS, MISSIONS, MISSION_REWARD, permLevel, permCost, passInfo, claimable } from '../engine/meta.js';
+import { PERMS, PASS, SKINS, SHOP_SKINS, TRAILS, MISSIONS, ACHIEVEMENTS, CHALLENGE, MASTERY, permLevel, permCost, passInfo, claimable, masteryLevel, achieved } from '../engine/meta.js';
 import { PAL, FONT } from '../render/palette.js';
 import { SPRITES } from '../render/sprites.js';
-import { LEVELS, level, levelUnlocked } from '../engine/levels.js';
+import { LEVELS, DIFFS, level, diff, levelUnlocked, diffUnlocked, recordKey } from '../engine/levels.js';
+import { TUTO } from '../engine/tuto.js';
 import { tr, getLang, LANG_NAMES } from './i18n.js';
 
-const { W, H } = CFG;
-const GREY = '#8a90b8', PANEL = '#141833';
-const KILLER = { chaser: 'un chasseur', charger: 'un chargeur', shooter: 'un tireur', bullet: 'une balle' };
-export const SOUND_ZONE = { x: W - 130, y: 0, w: 130, h: 50 };
-export const inSoundZone = (p) => !!p && p.x >= SOUND_ZONE.x && p.y <= SOUND_ZONE.h;
+const { W, H } = CFG, MID = W / 2;
+const GREY = '#9aa1c9', PANEL = '#141833', GLASS = 'rgba(20,24,51,0.92)';
+const KILLER = { chaser: 'un chasseur', charger: 'un chargeur', shooter: 'un tireur', bullet: 'une balle', boss: 'le Colosse' };
 
 const buttons = [];
 export const beginUi = () => { buttons.length = 0; };
@@ -21,26 +21,30 @@ export function hit(p) {
   for (let i = buttons.length - 1; i >= 0; i--) { const b = buttons[i]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return b.id; }
   return null;
 }
+const zone = (id, x, y, w, h) => buttons.push({ id, x, y, w, h });
 
-function txt(ctx, s, x, y, size, color, align = 'center', weight = 800) {
-  ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillStyle = color; ctx.fillText(s, x, y);
+// maxW : le texte rétrécit pour tenir dans cette largeur (les traductions n'ont pas toutes la même longueur).
+function txt(ctx, s, x, y, size, color, align = 'center', weight = 800, maxW = 0) {
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  if (maxW) { const w = ctx.measureText(s).width; if (w > maxW) ctx.font = `${weight} ${Math.floor(size * maxW / w)}px ${FONT}`; }
+  ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillStyle = color; ctx.fillText(s, x, y);
 }
-function button(ctx, id, label, x, y, w, h, { color = PAL.white, fill = PANEL, size = 16, enabled = true } = {}) {
-  ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = enabled ? color : PAL.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-  ctx.font = `800 ${size}px ${FONT}`; const tw = ctx.measureText(label).width; // un libellé traduit plus long rétrécit pour tenir dans le bouton
-  txt(ctx, label, x + w / 2, y + h / 2 + 1, tw > w - 14 ? Math.floor(size * (w - 14) / tw) : size, enabled ? color : GREY);
-  if (enabled) buttons.push({ id, x, y, w, h });
+const rect = (ctx, x, y, w, h, fill) => { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); };
+const frame = (ctx, x, y, w, h, color, lw = 2) => { ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.strokeRect(x + lw / 2, y + lw / 2, w - lw, h - lw); };
+function button(ctx, id, label, x, y, w, h, { color = PAL.white, fill = PANEL, size = 16, enabled = true, solid = false, sub = '', lw = 2 } = {}) {
+  rect(ctx, x, y, w, h, solid ? color : fill);
+  frame(ctx, x, y, w, h, enabled ? color : PAL.ink, lw);
+  const c = solid ? PAL.bg : enabled ? color : GREY;
+  txt(ctx, label, x + w / 2, y + (sub ? h * 0.38 : h / 2 + 1), size, c, 'center', solid ? 900 : 800, w - 14);
+  if (sub) txt(ctx, sub, x + w / 2, y + h * 0.74, Math.max(14, size * 0.44), solid ? PAL.bg : GREY, 'center', 700, w - 14);
+  if (enabled) zone(id, x, y, w, h);
 }
+const bar = (ctx, x, y, w, h, k, color = PAL.cyan) => { rect(ctx, x, y, w, h, PAL.ink); rect(ctx, x, y, w * Math.max(0, Math.min(1, k)), h, color); };
 const blink = (t) => 0.8 + 0.2 * Math.sin(t * 6);
-const veil = (ctx, a) => { ctx.fillStyle = `rgba(11,13,26,${a})`; ctx.fillRect(0, 0, W, H); };
-function corner(ctx, ui) {
-  txt(ctx, tr(ui.muted ? 'SON : NON' : 'SON : OUI'), W - 20, 24, 14, ui.muted ? PAL.red : GREY, 'right');
-  const tag = [ui.variant !== 'A' ? `VARIANTE ${ui.variant}` : '', ui.relative ? 'TACTILE RELATIF' : ''].filter(Boolean).join('  ·  ');
-  if (tag) txt(ctx, tag, 20, 50, 12, PAL.yellow, 'left');
-}
-const wallet = (ctx, meta) => txt(ctx, `◆ ${meta.shards}`, 20, 24, 18, PAL.yellow, 'left');
+const veil = (ctx, a) => rect(ctx, 0, 0, W, H, `rgba(11,13,26,${a})`);
+const wallet = (ctx, meta) => txt(ctx, `◆ ${meta.shards}`, 20, 32, 20, PAL.yellow, 'left');
 const rewardLabel = (r) => (r.shards ? `◆${r.shards}` : tr(SKINS[r.skin].name));
+const heading = (ctx, s) => txt(ctx, s, MID, 40, 32, PAL.white, 'center', 900, 560);
 // Dessine un skin tel qu'il apparaît en jeu, agrandi.
 function skinIcon(ctx, id, x, y, scale = 1.6, alpha = 1) {
   const k = SKINS[id];
@@ -48,200 +52,310 @@ function skinIcon(ctx, id, x, y, scale = 1.6, alpha = 1) {
   SPRITES.player(ctx, 9, true, k.color, k.shape); ctx.restore();
 }
 
+// ---------- En jeu ----------
 export function drawHud(ctx, sim, best, ui) {
   txt(ctx, String(sim.score), 20, 28, 30, PAL.white, 'left', 900);
   const cards = Object.entries(sim.taken).map(([id, n]) => tr(upgrade(id).name) + (n > 1 ? `×${n}` : '')).join('  ');
-  if (cards) txt(ctx, cards, 20, 54, 11, GREY, 'left', 600);
-  txt(ctx, tr('RECORD {n}', { n: Math.max(best, sim.score) }), W - 20, 24, 14, sim.score > best && best > 0 ? PAL.yellow : GREY, 'right');
-  txt(ctx, `${sim.t.toFixed(1)}s${ui.muted ? '  ·  ' + tr('SON : NON') : ''}`, W - 20, 44, 14, GREY, 'right');
-  if (sim.t < 6) { ctx.globalAlpha = Math.min(1, 6 - sim.t); txt(ctx, ui.touch ? tr('FRÔLE LE ROUGE  ·  TOUCHE = DASH QUI TUE') : tr('FRÔLE LE ROUGE  ·  CLIC = DASH QUI TUE'), W / 2, 78, 15, PAL.white); ctx.globalAlpha = 1; }
-  if (sim.lv.id !== 'arene') txt(ctx, tr(level(sim.lv.id).name), W / 2, 20, 12, GREY);
-  if (ui.resume > 0) txt(ctx, tr('PRÊT'), W / 2, 120, 30, PAL.yellow, 'center', 900);
+  if (cards) txt(ctx, cards, 20, 56, 14, GREY, 'left', 600, 420);
+  button(ctx, 'pause', '', W - 62, 6, 56, 48, { color: PAL.ink, fill: 'rgba(20,24,51,0.5)' });
+  rect(ctx, W - 42, 20, 6, 20, GREY); rect(ctx, W - 32, 20, 6, 20, GREY);
+  txt(ctx, tr('RECORD {n}', { n: Math.max(best, sim.score) }), W - 74, 22, 14, sim.score > best && best > 0 ? PAL.yellow : GREY, 'right');
+  txt(ctx, `${sim.t.toFixed(1)}s${ui.muted ? '  ·  ' + tr('SON : NON') : ''}`, W - 74, 44, 14, GREY, 'right');
+  const b = sim.boss;
+  if (b) {
+    txt(ctx, tr('LE COLOSSE'), MID, 18, 16, PAL.red, 'center', 900);
+    const w = 300 / b.maxHp; for (let i = 0; i < b.maxHp; i++) rect(ctx, MID - 150 + i * w + 2, 32, w - 4, 12, i < b.hp ? PAL.red : PAL.ink);
+    if (sim.bossN === 1 && b.hp === b.maxHp) txt(ctx, tr('Dashe à travers pour le blesser'), MID, 66, 18, PAL.white);
+  } else if (ui.defi) txt(ctx, tr('DÉFI DU JOUR'), MID, 20, 14, PAL.cyan);
+  else if (sim.lv.id !== 'arene' || sim.df.id !== 'nor') txt(ctx, `${tr(sim.lv.name)}  ·  ${tr(sim.df.name)}`, MID, 20, 14, GREY);
+  if (ui.resume > 0) txt(ctx, tr('PRÊT'), MID, 120, 30, PAL.yellow, 'center', 900);
 }
 
-// Choix de carte pendant la run.
+export function drawTuto(ctx, sim, ui) {
+  const u = sim.tuto, y = 84;
+  if (u.step === 0) {
+    ctx.strokeStyle = PAL.yellow; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(TUTO.target.x, TUTO.target.y, TUTO.target.r + Math.sin(sim.t * 5) * 4, 0, Math.PI * 2); ctx.stroke();
+    txt(ctx, ui.touch ? tr('Glisse ton doigt : va dans le cercle') : tr('Bouge la souris : va dans le cercle'), MID, y, 26, PAL.white);
+  } else if (u.step === 1) {
+    txt(ctx, tr('Laisse passer les balles tout près, sans les toucher'), MID, y, 24, PAL.white, 'center', 800, 900);
+    txt(ctx, tr('Frôler fait monter tes points'), MID, y + 30, 18, PAL.cyan);
+  } else if (u.step === 2) {
+    txt(ctx, ui.touch ? tr('Vise les ennemis, puis touche avec l\'autre pouce') : tr('Vise les ennemis, puis clique'), MID, y, 26, PAL.white, 'center', 800, 900);
+    txt(ctx, tr('Le dash tue et te protège'), MID, y + 30, 18, PAL.cyan);
+  } else txt(ctx, tr('TU ES PRÊT !'), MID, 200, 54, PAL.yellow, 'center', 900);
+  for (let i = 0; i < 3; i++) rect(ctx, MID - 66 + i * 46, 36, 40, 8, i < u.step ? PAL.cyan : PAL.ink);
+  if (!u.done) button(ctx, 'skip', tr('PASSER'), W - 168, 8, 160, 48, { color: GREY });
+}
+
+export function drawPause(ctx, ui) {
+  veil(ctx, 0.8);
+  txt(ctx, 'PAUSE', MID, 150, 54, PAL.white, 'center', 900);
+  button(ctx, 'resume', tr('REPRENDRE'), MID - 180, 220, 360, 84, { color: PAL.yellow, solid: true, size: 30 });
+  button(ctx, 'quit', ui.quitAsk ? tr('SÛR ? TOUCHE ENCORE POUR QUITTER') : tr('MENU (abandonner la partie)'), MID - 180, 330, 360, 56, { color: ui.quitAsk ? PAL.red : GREY });
+}
+
+// Choix de carte pendant la partie. ui.choiceReady : les touches sont ignorées un court instant, pour ne pas choisir en martelant le dash.
 export function drawChoice(ctx, sim, ui) {
   veil(ctx, 0.8);
-  txt(ctx, tr('VAGUE EN APPROCHE  ·  CHOISIS UNE CARTE'), W / 2, 90, 20, PAL.yellow);
-  const n = sim.choice.length, cw = 190, gap = 20, x0 = W / 2 - (n * cw + (n - 1) * gap) / 2;
+  txt(ctx, tr('CHOISIS UNE CARTE'), MID, 84, 24, PAL.yellow);
+  const n = sim.choice.length, cw = 216, gap = 16, x0 = MID - (n * cw + (n - 1) * gap) / 2;
+  ctx.globalAlpha = ui.choiceReady ? 1 : 0.5;
   sim.choice.forEach((id, i) => {
-    const u = upgrade(id), x = x0 + i * (cw + gap), y = 140, lvl = sim.taken[id] || 0;
-    button(ctx, `card${i}`, '', x, y, cw, 230, { color: id === 'pacte' ? PAL.red : PAL.cyan });
-    txt(ctx, tr(u.name), x + cw / 2, y + 44, 22, id === 'pacte' ? PAL.red : PAL.cyan, 'center', 900);
-    u.desc.forEach((l, k) => txt(ctx, tr(l), x + cw / 2, y + 100 + k * 22, 13, PAL.white, 'center', 600));
-    txt(ctx, u.max > 1 ? tr('niveau {a} / {b}', { a: lvl + 1, b: u.max }) : tr('unique'), x + cw / 2, y + 172, 12, GREY, 'center', 600);
-    if (!ui.touch) txt(ctx, `[ ${i + 1} ]`, x + cw / 2, y + 204, 14, PAL.yellow);
+    const u = upgrade(id), x = x0 + i * (cw + gap), y = 120, lvl = sim.taken[id] || 0, c = u.risk ? PAL.red : PAL.cyan;
+    button(ctx, `card${i}`, '', x, y, cw, 236, { color: c });
+    txt(ctx, tr(u.name), x + cw / 2, y + 44, 24, c, 'center', 900, cw - 20);
+    u.desc.forEach((l, k) => txt(ctx, tr(l), x + cw / 2, y + 100 + k * 24, 16, PAL.white, 'center', 600, cw - 16));
+    txt(ctx, u.risk ? tr('RISQUE') : u.max > 1 ? tr('niveau {a} / {b}', { a: lvl + 1, b: u.max }) : tr('unique'), x + cw / 2, y + 178, 14, u.risk ? PAL.red : GREY, 'center', 700);
+    if (!ui.touch) txt(ctx, `[ ${i + 1} ]`, x + cw / 2, y + 208, 14, PAL.yellow);
   });
-  button(ctx, 'quit', tr('MENU (abandonner la partie)'), W / 2 - 130, 470, 260, 36, { color: GREY, size: 12 });
-  if (sim.rerolls > 0) button(ctx, 'reroll', tr('RELANCER LES CARTES ({n})', { n: sim.rerolls }), W / 2 - 160, 400, 320, 44, { color: PAL.yellow, size: 14 });
+  if (sim.rerolls > 0) button(ctx, 'reroll', tr('CHANGER LES CARTES ({n})', { n: sim.rerolls }), MID - 170, 376, 340, 50, { color: PAL.yellow });
+  ctx.globalAlpha = 1;
+  button(ctx, 'quit', ui.quitAsk ? tr('SÛR ? TOUCHE ENCORE POUR QUITTER') : tr('MENU (abandonner la partie)'), MID - 170, 456, 340, 48, { color: ui.quitAsk ? PAL.red : GREY, size: 14 });
 }
 
-// Missions du jour : libellé, barre de progression, récompense.
+// ---------- Accueil ----------
 function missionPanel(ctx, list, x, y) {
-  if (!list.length) return;
-  const w = 268, h = 34 + list.length * 40;
-  ctx.fillStyle = 'rgba(20,24,51,0.92)'; ctx.fillRect(x, y, w, h);
-  txt(ctx, tr('MISSIONS DU JOUR'), x + 12, y + 17, 12, PAL.yellow, 'left');
-  txt(ctx, `◆${MISSION_REWARD.shards} + ${MISSION_REWARD.xp} XP`, x + w - 12, y + 17, 11, GREY, 'right', 600);
+  rect(ctx, x, y, 268, 248, GLASS);
+  txt(ctx, tr('MISSIONS DU JOUR'), x + 12, y + 20, 15, PAL.yellow, 'left', 800, 170);
+  txt(ctx, '◆40', x + 256, y + 20, 14, GREY, 'right', 700);
   list.forEach((m, i) => {
-    const def = MISSIONS.find((d) => d.id === m.id), yy = y + 34 + i * 40;
-    txt(ctx, tr(def.label), x + 12, yy + 10, 12, m.done ? PAL.cyan : PAL.white, 'left', 600);
-    txt(ctx, m.done ? tr('FAIT') : `${m.progress}/${def.target}`, x + w - 12, yy + 10, 12, m.done ? PAL.cyan : GREY, 'right');
-    ctx.fillStyle = PAL.ink; ctx.fillRect(x + 12, yy + 22, w - 24, 5);
-    ctx.fillStyle = PAL.cyan; ctx.fillRect(x + 12, yy + 22, (w - 24) * (m.progress / def.target), 5);
+    const def = MISSIONS.find((d) => d.id === m.id), yy = y + 44 + i * 68;
+    txt(ctx, tr(def.label), x + 12, yy + 16, 15, m.done ? PAL.cyan : PAL.white, 'left', 700, 244);
+    txt(ctx, m.done ? `✓ ${tr('FAIT')}` : `${m.progress}/${def.target}`, x + 256, yy + 38, 14, m.done ? PAL.cyan : GREY, 'right');
+    bar(ctx, x + 12, yy + 35, 160, 7, m.progress / def.target);
   });
 }
-// Choix du niveau : record de chacun, ou ce qu'il faut pour le débloquer.
 function levelPanel(ctx, meta, x, y) {
-  const w = 268, h = 34 + LEVELS.length * 34;
-  ctx.fillStyle = 'rgba(20,24,51,0.92)'; ctx.fillRect(x, y, w, h);
-  txt(ctx, tr('NIVEAU'), x + 12, y + 17, 12, PAL.yellow, 'left');
-  txt(ctx, tr(level(meta.level).desc), x + w - 12, y + 17, 10, GREY, 'right', 600);
+  rect(ctx, x, y, 268, 248, GLASS);
+  txt(ctx, tr('NIVEAU'), x + 12, y + 20, 15, PAL.yellow, 'left');
   LEVELS.forEach((l, i) => {
-    const yy = y + 30 + i * 34, open = levelUnlocked(meta, l.id), on = meta.level === l.id;
-    if (on) { ctx.strokeStyle = PAL.cyan; ctx.lineWidth = 2; ctx.strokeRect(x + 7, yy + 1, w - 14, 30); }
-    txt(ctx, tr(l.name), x + 18, yy + 16, 14, on ? PAL.cyan : open ? PAL.white : GREY, 'left');
-    txt(ctx, open ? tr('record {n}', { n: meta.levelBest[l.id] || 0 }) : tr('{n} pts en {l}', { n: l.unlock.score, l: tr(level(l.unlock.level).name) }), x + w - 18, yy + 16, 11, open ? GREY : PAL.red, 'right', 600);
-    if (open) buttons.push({ id: `level:${l.id}`, x: x + 6, y: yy, w: w - 12, h: 32 });
+    const yy = y + 38 + i * 52, open = levelUnlocked(meta, l.id), on = meta.level === l.id;
+    if (on) frame(ctx, x + 6, yy, 256, 50, PAL.cyan, 3);
+    txt(ctx, (on ? '✓ ' : '') + tr(l.name), x + 18, yy + 17, 16, on ? PAL.cyan : open ? PAL.white : GREY, 'left', 800, 230);
+    txt(ctx, open ? tr('record {n}', { n: meta.levelBest[recordKey(l.id, meta.diff)] || 0 }) : tr('{n} pts en {l}', { n: l.unlock.score, l: tr(level(l.unlock.level).name) }), x + 18, yy + 36, 14, open ? GREY : PAL.red, 'left', 600, 230);
+    if (open) zone(`level:${l.id}`, x + 6, yy, 256, 50);
   });
-}
-function passBar(ctx, info, x, y, w) {
-  ctx.fillStyle = PAL.ink; ctx.fillRect(x, y, w, 8);
-  ctx.fillStyle = PAL.cyan; ctx.fillRect(x, y, w * (info.max ? 1 : info.into / info.need), 8);
 }
 
 export function drawTitle(ctx, t, save, ui) {
-  if (ui.art) { ctx.drawImage(ui.art, 0, 0, W, H); veil(ctx, 0.66); } else veil(ctx, 0.82); corner(ctx, ui); wallet(ctx, save.meta);
-  txt(ctx, 'VIF', W / 2, 130, 120, PAL.white, 'center', 900);
-  ctx.fillStyle = PAL.red; ctx.fillRect(W / 2 - 120, 192, 240, 5);
-  txt(ctx, tr('FRÔLE LA MORT. DASHE À TRAVERS.'), W / 2, 226, 18, PAL.cyan);
-  if (ui.daily.available) button(ctx, 'daily', tr('BONUS DU JOUR {d}/7  ·  +{r} ◆  ·  RÉCUPÉRER', { d: ui.daily.day, r: ui.daily.reward }), W / 2 - 230, 258, 460, 44, { color: PAL.yellow, size: 15 });
-  else txt(ctx, tr('bonus du jour récupéré  ·  série : jour {d}/7  ·  reviens demain', { d: ui.daily.day }), W / 2, 280, 13, GREY, 'center', 600);
-  ctx.globalAlpha = blink(t);
-  button(ctx, 'play', ui.portrait ? tr('TOURNE TON TÉLÉPHONE') : tr('JOUER'), W / 2 - 170, 322, 340, 70, { color: PAL.yellow, size: 30 });
+  const meta = save.meta, runs = save.runs;
+  if (ui.art) { ctx.drawImage(ui.art, 0, 0, W, H); veil(ctx, 0.66); } else veil(ctx, 0.82);
+  button(ctx, 'settings', tr('RÉGLAGES'), W - 168, 8, 152, 48, { color: GREY });
+  // Première visite : un seul choix évident, le tutoriel.
+  if (ui.first) {
+    txt(ctx, 'VIF', MID, 120, 110, PAL.white, 'center', 900);
+    txt(ctx, tr('FRÔLE LA MORT. DASHE À TRAVERS.'), MID, 204, 20, PAL.cyan);
+    button(ctx, 'play', ui.portrait ? tr('TOURNE TON TÉLÉPHONE') : tr('JOUER'), 270, 250, 420, 120, { color: PAL.yellow, solid: true, size: 44 });
+    button(ctx, 'lang', LANG_NAMES[getLang()], 330, 400, 300, 48, { color: GREY });
+    return;
+  }
+  wallet(ctx, meta);
+  txt(ctx, 'VIF', MID, 76, 88, PAL.white, 'center', 900);
+  rect(ctx, MID - 90, 122, 180, 4, PAL.red);
+  if (ui.daily.available) button(ctx, 'daily', tr('BONUS DU JOUR {d}/7  ·  +{r} ◆', { d: ui.daily.day, r: ui.daily.reward }), 300, 146, 360, 50, { color: PAL.yellow });
+  else txt(ctx, tr('FRÔLE LA MORT. DASHE À TRAVERS.'), MID, 170, 18, PAL.cyan);
+  const d = diff(meta.diff);
+  ctx.globalAlpha = 0.92 + 0.08 * Math.sin(t * 4);
+  button(ctx, 'play', ui.portrait ? tr('TOURNE TON TÉLÉPHONE') : tr('JOUER'), 300, 208, 360, 92, { color: PAL.yellow, solid: true, size: 36, sub: `${tr(level(meta.level).name)}  ·  ${tr(d.name)}` });
   ctx.globalAlpha = 1;
-  const waiting = claimable(save.meta).length, bw = ui.board ? 108 : 162; // trois boutons quand le classement est disponible
-  button(ctx, 'shop', tr('ATELIER'), W / 2 - 170, 410, bw, 46, { color: PAL.cyan });
-  button(ctx, 'pass', waiting ? tr('PASS  ·  {n} À PRENDRE', { n: waiting }) : tr('PASS  ·  {a}/{b}', { a: passInfo(save.meta).tier, b: PASS.tiers.length }), W / 2 - 170 + bw + 8, 410, bw, 46, { color: waiting ? PAL.yellow : PAL.cyan, size: waiting ? 13 : 16 });
-  if (ui.board) button(ctx, 'board', tr('CLASSEMENT'), W / 2 + 62, 410, 108, 46, { color: PAL.cyan });
-  missionPanel(ctx, ui.missions, 24, 316);
-  levelPanel(ctx, save.meta, W - 24 - 268, 316);
-  button(ctx, 'lang', LANG_NAMES[getLang()], W - 250, 9, 104, 30, { color: GREY, size: 12 });
-  if (ui.install === 'prompt') button(ctx, 'install', tr('INSTALLER SUR CET APPAREIL'), W / 2 - 170, 468, 340, 34, { color: PAL.white, size: 13 });
-  else if (ui.install === 'ios') txt(ctx, tr('pour installer : bouton Partager, puis « Sur l\'écran d\'accueil »'), W / 2, 486, 13, PAL.white, 'center', 600);
-  else txt(ctx, ui.touch ? (ui.relative ? tr('glisse n\'importe où = pousser la visée   ·   tap = dash') : tr('glisse = bouger   ·   touche = dash')) : tr('souris = bouger   ·   clic / espace = dash   ·   M = son'), W / 2, 486, 13, GREY, 'center', 600);
-  if (save.runs > 0) txt(ctx, tr('record {b}   ·   {n} runs', { b: save.best, n: save.runs }), W / 2, 510, 13, GREY, 'center', 600);
+  DIFFS.forEach((x, i) => {
+    const on = x.id === d.id, open = diffUnlocked(meta, x.id);
+    button(ctx, `diff:${x.id}`, (on ? '✓ ' : '') + tr(x.name), 300 + i * 123, 312, 114, 48, { color: on ? PAL.cyan : GREY, size: 15, lw: on ? 4 : 2, enabled: open });
+    if (!open) zone('diff:locked', 300 + i * 123, 312, 114, 48);
+  });
+  txt(ctx, ui.lockHint ? tr('Bats le Colosse ou survis 60 s') : tr(d.desc), MID, 378, 15, ui.lockHint ? PAL.red : GREY, 'center', 700, 370);
+  missionPanel(ctx, ui.missions, 16, 208);
+  const full = runs >= 3, wait = claimable(meta).length;
+  if (full) {
+    const c = ui.challenge, played = meta.challenge.day === c.day;
+    button(ctx, 'defi', `${tr('DÉFI DU JOUR')}  ·  ${tr(level(c.level).name)}`, 300, 398, 360, 60, { color: PAL.cyan, size: 18,
+      sub: played ? tr('ton meilleur : {n}', { n: meta.challenge.best }) : tr('la même partie pour tous  ·  +{n} ◆', { n: CHALLENGE.first.shards }) });
+    levelPanel(ctx, meta, 676, 208);
+  }
+  const nav = [['shop', tr('ATELIER'), PAL.cyan]];
+  if (full || wait) nav.push(['pass', wait ? tr('PASS  ·  {n} À PRENDRE', { n: wait }) : tr('PASS  ·  {a}/{b}', { a: passInfo(meta).tier, b: PASS.tiers.length }), wait ? PAL.yellow : PAL.cyan]);
+  if (full) nav.push(['ach', tr('SUCCÈS  ·  {a}/{b}', { a: ACHIEVEMENTS.filter((a) => achieved(meta, a)).length, b: ACHIEVEMENTS.length }), PAL.cyan]);
+  if (full && ui.board) nav.push(['board', tr('CLASSEMENT'), PAL.cyan]);
+  const nw = (928 - (nav.length - 1) * 8) / nav.length;
+  nav.forEach(([id, label, color], i) => button(ctx, id, label, 16 + i * (nw + 8), 476, nw, 52, { color, size: 17 }));
 }
 
+// ---------- Réglages et succès ----------
+export function drawSettings(ctx, ui) {
+  veil(ctx, 0.94); heading(ctx, tr('RÉGLAGES'));
+  const o = ui.opts, yes = (v) => (v ? tr('OUI') : tr('NON'));
+  const rows = [['snd', tr('SON'), yes(!ui.muted), ''], ['shake', tr('SECOUSSES'), yes(o.shake), tr('L\'écran bouge lors des chocs')],
+    ['lang', tr('LANGUE'), LANG_NAMES[getLang()], ''], ['flash', tr('FLASHS'), yes(o.flash), tr('Coupe-les si la lumière te gêne')],
+    ['contrast', tr('CONTRASTE RENFORCÉ'), yes(o.contrast), tr('Ennemis et balles plus visibles')], ['tuto', tr('REFAIRE LE TUTORIEL'), '▶', '']];
+  if (ui.canVibrate) rows.push(['vibrate', tr('VIBRATIONS'), yes(o.vibrate), '']);
+  if (ui.install === 'prompt') rows.push(['install', tr('INSTALLER SUR CET APPAREIL'), '▶', '']);
+  rows.forEach(([id, name, val, sub], i) => {
+    const x = i % 2 ? 488 : 24, y = 84 + Math.floor(i / 2) * 82;
+    rect(ctx, x, y, 448, 72, PANEL); frame(ctx, x, y, 448, 72, PAL.ink);
+    txt(ctx, name, x + 16, y + (sub ? 26 : 36), 18, PAL.white, 'left', 800, 300);
+    if (sub) txt(ctx, sub, x + 16, y + 50, 14, GREY, 'left', 600, 320);
+    txt(ctx, val, x + 432, y + 36, 18, val === tr('NON') ? GREY : PAL.cyan, 'right');
+    zone(`opt:${id}`, x, y, 448, 72);
+  });
+  if (ui.install === 'ios') txt(ctx, tr('pour installer : bouton Partager, puis « Sur l\'écran d\'accueil »'), MID, 436, 15, PAL.white, 'center', 600, 900);
+  button(ctx, 'back', tr('RETOUR'), 360, 468, 240, 54);
+}
+
+export function drawAch(ctx, save) {
+  const meta = save.meta, done = ACHIEVEMENTS.filter((a) => achieved(meta, a)).length;
+  veil(ctx, 0.94); heading(ctx, tr('SUCCÈS')); wallet(ctx, meta);
+  txt(ctx, tr('{a} sur {b} réussis', { a: done, b: ACHIEVEMENTS.length }), W - 20, 32, 16, GREY, 'right');
+  ACHIEVEMENTS.forEach((a, i) => {
+    const x = 16 + (i % 3) * 312, y = 70 + Math.floor(i / 3) * 66, ok = achieved(meta, a), v = Math.min(a.target, meta.ach[a.id] || 0);
+    rect(ctx, x, y, 304, 60, PANEL); frame(ctx, x, y, 304, 60, ok ? PAL.cyan : PAL.ink);
+    txt(ctx, (ok ? '✓ ' : '') + tr(a.name), x + 10, y + 16, 15, ok ? PAL.cyan : PAL.white, 'left', 800, 215);
+    txt(ctx, `◆${a.shards}`, x + 294, y + 16, 14, ok ? GREY : PAL.yellow, 'right', 700);
+    txt(ctx, tr(a.desc), x + 10, y + 36, 14, GREY, 'left', 600, 284);
+    if (!ok) bar(ctx, x + 10, y + 49, 284, 5, v / a.target);
+  });
+  button(ctx, 'back', tr('RETOUR'), 360, 476, 240, 52);
+}
+
+// ---------- Atelier ----------
 export function drawShop(ctx, save, ui) {
   const meta = save.meta;
-  veil(ctx, 0.92); corner(ctx, ui); wallet(ctx, meta);
-  txt(ctx, tr('ATELIER'), W / 2, 44, 34, PAL.white, 'center', 900);
-  txt(ctx, tr('améliorations permanentes, payées en éclats gagnés en jouant'), W / 2, 76, 13, GREY, 'center', 600);
-  PERMS.forEach((p, i) => {
-    const y = 100 + i * 58, lvl = permLevel(meta, p.id), cost = permCost(meta, p.id);
-    ctx.fillStyle = PANEL; ctx.fillRect(110, y, 740, 52);
-    txt(ctx, tr(p.name), 130, y + 18, 17, PAL.cyan, 'left', 900);
-    txt(ctx, tr(p.desc), 130, y + 38, 12, PAL.white, 'left', 600);
-    for (let k = 0; k < p.costs.length; k++) { ctx.fillStyle = k < lvl ? PAL.cyan : PAL.ink; ctx.fillRect(560 + k * 22, y + 20, 16, 12); }
-    if (cost === null) txt(ctx, tr('MAX'), 760, y + 26, 16, GREY);
-    else button(ctx, `buy:${p.id}`, `${cost} ◆`, 680, y + 8, 160, 36, { color: PAL.yellow, enabled: meta.shards >= cost });
-  });
-  txt(ctx, tr('SKINS'), 110, 418, 14, GREY, 'left');
-  SHOP_SKINS.forEach((id, i) => {
-    const k = SKINS[id], x = 178 + i * 75, own = meta.skins.includes(id), focus = id === ui.skinFocus;
-    ctx.fillStyle = PANEL; ctx.fillRect(x, 394, 66, 50);
-    ctx.strokeStyle = id === meta.skin ? PAL.white : focus ? PAL.yellow : PAL.ink; ctx.lineWidth = id === meta.skin || focus ? 3 : 2; ctx.strokeRect(x + 1, 395, 64, 48);
-    skinIcon(ctx, id, x + 31, 412, 1.5, own ? 1 : 0.35);
-    const how = own ? tr(k.name) : k.how.cost ? `${k.how.cost} ◆` : k.how.pass ? tr('PASS {n}', { n: k.how.pass }) : tr(k.how.label);
-    txt(ctx, how, x + 33, 435, 9, own ? PAL.white : GREY, 'center', 700);
-    buttons.push({ id: `skin:${id}`, x, y: 394, w: 66, h: 50 });
-  });
-  // Fiche du skin regardé : son style de jeu, et comment l'obtenir s'il manque.
-  const f = SKINS[ui.skinFocus] || SKINS[meta.skin], fid = SKINS[ui.skinFocus] ? ui.skinFocus : meta.skin, owned = meta.skins.includes(fid);
-  const need = owned ? '' : f.how.cost ? '' : f.how.pass ? tr('  ·  à gagner au palier {n} du pass', { n: f.how.pass }) : tr('  ·  à gagner : {f}', { f: tr(f.how.feat) });
-  const buyable = !owned && f.how.cost;
-  txt(ctx, `${tr(f.name)} : ${tr(f.perk ? f.perk.text : 'aucun effet, le style de référence')}${need}`, buyable ? W / 2 - 90 : W / 2, 464, 12, owned ? PAL.white : GREY, 'center', 600);
-  if (buyable) button(ctx, `buyskin:${fid}`, tr('ACHETER {n} ◆', { n: f.how.cost }), W / 2 + 200, 450, 170, 28, { color: PAL.yellow, size: 12, enabled: meta.shards >= f.how.cost });
-  button(ctx, 'back', tr('RETOUR'), W / 2 - 100, 488, 200, 40);
+  veil(ctx, 0.94); wallet(ctx, meta);
+  [['perm', tr('AMÉLIORATIONS')], ['skins', tr('SKINS')], ['trails', tr('TRAÎNÉES')]].forEach(([id, label], i) =>
+    button(ctx, `tab:${id}`, label, 210 + i * 184, 12, 176, 50, { color: ui.tab === id ? PAL.yellow : GREY, lw: ui.tab === id ? 4 : 2 }));
+  if (ui.tab === 'skins') {
+    SHOP_SKINS.forEach((id, i) => {
+      const k = SKINS[id], x = 24 + (i % 5) * 184, y = 84 + Math.floor(i / 5) * 118, own = meta.skins.includes(id), on = id === meta.skin, focus = id === ui.skinFocus;
+      rect(ctx, x, y, 176, 108, PANEL); frame(ctx, x, y, 176, 108, on ? PAL.white : focus ? PAL.yellow : PAL.ink, on || focus ? 3 : 2);
+      skinIcon(ctx, id, x + 84, y + 34, 2.2, own ? 1 : 0.35);
+      txt(ctx, (on ? '✓ ' : '') + tr(k.name), x + 88, y + 70, 16, own ? PAL.white : GREY, 'center', 800, 164);
+      if (!own) txt(ctx, k.how.cost ? `${k.how.cost} ◆` : k.how.pass ? tr('PASS {n}', { n: k.how.pass }) : tr(k.how.label), x + 88, y + 92, 14, PAL.yellow, 'center', 700, 164);
+      zone(`skin:${id}`, x, y, 176, 108);
+    });
+    // Fiche du skin regardé : son style de jeu, et comment l'obtenir s'il manque.
+    const fid = SKINS[ui.skinFocus] ? ui.skinFocus : meta.skin, f = SKINS[fid], owned = meta.skins.includes(fid);
+    txt(ctx, `${tr(f.name)} : ${tr(f.perk ? f.perk.text : 'aucun effet spécial')}`, MID, 350, 18, PAL.white, 'center', 700, 900);
+    if (!owned && f.how.cost) button(ctx, `buyskin:${fid}`, tr('ACHETER {n} ◆', { n: f.how.cost }), 360, 380, 240, 56, { color: PAL.yellow, enabled: meta.shards >= f.how.cost });
+    else if (!owned) txt(ctx, f.how.pass ? tr('à gagner au palier {n} du pass', { n: f.how.pass }) : tr('à gagner : {f}', { f: tr(f.how.feat) }), MID, 384, 16, PAL.yellow, 'center', 700, 900);
+  } else if (ui.tab === 'trails') {
+    TRAILS.forEach((t, i) => {
+      const x = 24 + (i % 3) * 308, y = 90 + Math.floor(i / 3) * 150, own = meta.trails.includes(t.id), on = t.id === meta.trail;
+      rect(ctx, x, y, 296, 138, PANEL); frame(ctx, x, y, 296, 138, on ? PAL.white : PAL.ink, on ? 3 : 2);
+      trailPreview(ctx, t.id, x, y, ui.now); skinIcon(ctx, meta.skin, x + 226, y + 40, 1.8);
+      txt(ctx, (on ? '✓ ' : '') + tr(t.name), x + 14, y + 108, 17, PAL.white, 'left', 800, 150);
+      if (!own) button(ctx, `trail:${t.id}`, `${t.cost} ◆`, x + 176, y + 82, 112, 48, { color: PAL.yellow, enabled: meta.shards >= t.cost });
+      else zone(`trail:${t.id}`, x, y, 296, 138);
+    });
+    txt(ctx, tr('décoratif : ne change rien au jeu'), MID, 412, 15, GREY, 'center', 600);
+  } else {
+    PERMS.forEach((p, i) => {
+      const y = 80 + i * 74, lvl = permLevel(meta, p.id), cost = permCost(meta, p.id);
+      rect(ctx, 60, y, 840, 66, PANEL);
+      txt(ctx, tr(p.name), 80, y + 22, 19, PAL.cyan, 'left', 900);
+      txt(ctx, tr(p.desc), 80, y + 46, 16, PAL.white, 'left', 600, 480);
+      for (let k = 0; k < p.costs.length; k++) rect(ctx, 590 + k * 26, y + 26, 20, 14, k < lvl ? PAL.cyan : PAL.ink);
+      if (cost === null) txt(ctx, tr('MAX'), 805, y + 34, 18, GREY);
+      else button(ctx, `buy:${p.id}`, `${cost} ◆`, 720, y + 8, 170, 50, { color: PAL.yellow, enabled: meta.shards >= cost, size: 18 });
+    });
+  }
+  button(ctx, 'back', tr('RETOUR'), 360, 472, 240, 54);
+}
+function trailPreview(ctx, id, x, y, now) {
+  for (let i = 0; i < 9; i++) { const a = 1 - i / 9; trailDot(ctx, id, x + 200 - i * 20, y + 40 + Math.sin(now * 3 - i * 0.6) * 10, a, i * 0.09 + now); }
+}
+// Un élément de traînée. Partagé avec le rendu en jeu.
+export function trailDot(ctx, id, x, y, a, t) {
+  if (id === 'aucune') return;
+  ctx.globalAlpha = a * 0.8;
+  if (id === 'bulles') { ctx.strokeStyle = PAL.cyan; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 3 + (1 - a) * 6, 0, 7); ctx.stroke(); }
+  else if (id === 'neige') { rect(ctx, x - 1, y - 5, 2, 10, PAL.white); rect(ctx, x - 5, y - 1, 10, 2, PAL.white); }
+  else if (id === 'neon') { ctx.fillStyle = '#a78bfa'; ctx.beginPath(); ctx.arc(x, y, 6 * a + 1, 0, 7); ctx.fill(); }
+  else if (id === 'aurore') { ctx.fillStyle = `hsl(${150 + Math.sin(t * 5) * 50},80%,65%)`; ctx.beginPath(); ctx.arc(x, y, 7 * a + 1, 0, 7); ctx.fill(); }
+  else { const r = 6 * a + 1; ctx.fillStyle = `hsl(${240 + Math.sin(t * 9) * 45},90%,80%)`; ctx.beginPath(); ctx.moveTo(x + r, y); for (let k = 1; k < 8; k++) { const q = k % 2 ? r * 0.35 : r; ctx.lineTo(x + Math.cos(k * Math.PI / 4) * q, y + Math.sin(k * Math.PI / 4) * q); } ctx.fill(); }
+  ctx.globalAlpha = 1;
 }
 
-export function drawPass(ctx, save, ui) {
+// ---------- Pass ----------
+export function drawPass(ctx, save) {
   const meta = save.meta, info = passInfo(meta), n = PASS.tiers.length, open = claimable(meta);
-  veil(ctx, 0.92); corner(ctx, ui); wallet(ctx, meta);
-  txt(ctx, tr('PASS  ·  SAISON {n}', { n: PASS.season }), W / 2, 44, 34, PAL.white, 'center', 900);
-  txt(ctx, info.max ? tr('pass terminé, bravo') : tr('palier {t}/{n}  ·  encore {x} XP avant le palier {u}  ·  jouer et finir des missions rapporte de l\'XP', { t: info.tier, n, x: info.need - info.into, u: info.tier + 1 }), W / 2, 78, 13, GREY, 'center', 600);
-  const x0 = 60, cw = (W - 120) / n;
-  ctx.fillStyle = PAL.ink; ctx.fillRect(x0, 104, W - 120, 8);
-  ctx.fillStyle = PAL.cyan; ctx.fillRect(x0, 104, cw * (info.tier + (info.max ? 0 : info.into / info.need)), 8);
-  txt(ctx, tr('GRATUIT'), x0, 136, 12, PAL.cyan, 'left');
-  txt(ctx, tr('PREMIUM  ·  pas encore en vente'), x0, 286, 12, GREY, 'left');
+  veil(ctx, 0.94); wallet(ctx, meta); heading(ctx, tr('PASS  ·  SAISON {n}', { n: PASS.season }));
+  txt(ctx, info.max ? tr('MAÎTRISE {n}  ·  {a}/{b} XP avant +{s} ◆', { n: masteryLevel(meta), a: meta.mastery % MASTERY.xp, b: MASTERY.xp, s: MASTERY.shards }) : tr('encore {x} XP avant le palier {u}', { x: info.need - info.into, u: info.tier + 1 }), MID, 76, 16, info.max ? PAL.yellow : GREY, 'center', 700);
+  const x0 = 20, cw = (W - 40) / n;
+  bar(ctx, x0, 98, W - 40, 8, info.max ? (meta.mastery % MASTERY.xp) / MASTERY.xp : (info.tier + info.into / info.need) / n, info.max ? PAL.yellow : PAL.cyan);
+  txt(ctx, tr('GRATUIT'), x0 + 4, 124, 14, PAL.cyan, 'left');
+  txt(ctx, tr('PREMIUM  ·  pas encore en vente'), x0 + 4, 306, 14, GREY, 'left');
   PASS.tiers.forEach((t, i) => {
-    const x = x0 + i * cw, reached = i < info.tier, take = open.includes(i + 1);
-    txt(ctx, String(i + 1), x + cw / 2, 124, 11, reached ? PAL.cyan : GREY);
-    ctx.fillStyle = PANEL; ctx.fillRect(x + 4, 150, cw - 8, 110);
-    ctx.strokeStyle = take ? PAL.yellow : reached ? PAL.cyan : PAL.ink; ctx.lineWidth = take ? 3 : 2; ctx.strokeRect(x + 5, 151, cw - 10, 108);
-    if (t.free.skin) skinIcon(ctx, t.free.skin, x + cw / 2 - 3, 176, 1.5, reached ? 1 : 0.6);
-    txt(ctx, rewardLabel(t.free), x + cw / 2, t.free.skin ? 202 : 184, 13, reached ? PAL.white : GREY);
-    if (take) button(ctx, `claim:${i + 1}`, tr('PRENDRE'), x + 8, 224, cw - 16, 30, { color: PAL.yellow, size: 11 });
-    else txt(ctx, reached ? tr('obtenu') : `${PASS.cost[i]} XP`, x + cw / 2, 240, 10, reached ? PAL.cyan : GREY, 'center', 600);
+    const x = x0 + i * cw, c = x + cw / 2, reached = i < info.tier, take = open.includes(i + 1);
+    rect(ctx, x + 3, 138, cw - 6, 150, PANEL); frame(ctx, x + 3, 138, cw - 6, 150, take ? PAL.yellow : reached ? PAL.cyan : PAL.ink, take ? 3 : 2);
+    txt(ctx, String(i + 1), c, 156, 14, reached ? PAL.cyan : GREY);
+    if (t.free.skin) skinIcon(ctx, t.free.skin, c - 3, 184, 1.5, reached ? 1 : 0.6);
+    txt(ctx, rewardLabel(t.free), c, t.free.skin ? 214 : 194, 15, reached ? PAL.white : GREY, 'center', 800, cw - 12);
+    if (take) button(ctx, `claim:${i + 1}`, tr('PRENDRE'), x + 6, 232, cw - 12, 50, { color: PAL.yellow, solid: true, size: 14 });
+    else txt(ctx, reached ? `✓ ${tr('obtenu')}` : `${PASS.cost[i]} XP`, c, 258, 14, reached ? PAL.cyan : GREY, 'center', 600, cw - 12);
     ctx.globalAlpha = 0.45;
-    ctx.fillStyle = PANEL; ctx.fillRect(x + 4, 300, cw - 8, 110);
-    ctx.strokeStyle = PAL.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 5, 301, cw - 10, 108);
-    if (t.premium.skin) skinIcon(ctx, t.premium.skin, x + cw / 2 - 3, 334, 1.5);
-    txt(ctx, rewardLabel(t.premium), x + cw / 2, t.premium.skin ? 364 : 346, 13, GREY);
+    rect(ctx, x + 3, 320, cw - 6, 90, PANEL); frame(ctx, x + 3, 320, cw - 6, 90, PAL.ink);
+    if (t.premium.skin) { ctx.globalAlpha = 1; skinIcon(ctx, t.premium.skin, c - 3, 346, 1.4, 0.45); ctx.globalAlpha = 0.45; }
+    txt(ctx, rewardLabel(t.premium), c, t.premium.skin ? 386 : 364, 14, GREY, 'center', 800, cw - 12);
     ctx.globalAlpha = 1;
   });
-  if (open.length) txt(ctx, tr('touche PRENDRE pour récupérer tes récompenses'), W / 2, 440, 14, PAL.yellow);
-  button(ctx, 'back', tr('RETOUR'), W / 2 - 100, 480, 200, 44);
+  if (open.length) txt(ctx, tr('touche PRENDRE pour récupérer tes récompenses'), MID, 438, 16, PAL.yellow);
+  button(ctx, 'back', tr('RETOUR'), 360, 468, 240, 54);
 }
 
-// Classement mondial : les meilleurs du jour et de toujours pour un niveau, et la place du joueur.
+// ---------- Classement mondial ----------
 export function drawBoard(ctx, board, ui) {
-  veil(ctx, 0.94); corner(ctx, ui);
-  txt(ctx, tr('CLASSEMENT MONDIAL'), W / 2, 40, 30, PAL.white, 'center', 900);
-  LEVELS.forEach((l, i) => button(ctx, `board:${l.id}`, tr(l.name), W / 2 - 322 + i * 164, 66, 152, 32, { color: l.id === board.level ? PAL.yellow : GREY, size: 13 }));
+  veil(ctx, 0.94); heading(ctx, tr('CLASSEMENT MONDIAL'));
+  const tabs = [['defi', tr('DÉFI DU JOUR')], ...LEVELS.map((l) => [recordKey(l.id, ui.boardDiff), tr(l.name)])];
+  tabs.forEach(([id, label], i) => button(ctx, `board:${id}`, label, 24 + i * 153, 66, 146, 48, { color: id === board.level ? PAL.yellow : GREY, size: 14 }));
+  button(ctx, 'boarddiff', tr(diff(ui.boardDiff).name), 790, 66, 146, 48, { color: PAL.red, size: 14 });
   const d = board.data, me = d && d.me;
-  if (!d) txt(ctx, board.status === 'loading' ? tr('chargement…') : board.status === 'update' ? tr('ferme et rouvre le jeu pour le mettre à jour, puis reviens') : tr('classement indisponible pour le moment'), W / 2, 260, 15, GREY, 'center', 600);
+  if (!d) txt(ctx, board.status === 'loading' ? tr('chargement…') : board.status === 'update' ? tr('ferme et rouvre le jeu pour le mettre à jour, puis reviens') : tr('classement indisponible pour le moment'), MID, 260, 16, GREY, 'center', 600);
   else [[tr('AUJOURD\'HUI'), d.today, me && me.today], [tr('DEPUIS TOUJOURS'), d.all, me && me.all]].forEach(([title, rows, mine], c) => {
     const x = 70 + c * 430, w = 390;
-    txt(ctx, title, x, 128, 14, PAL.yellow, 'left');
-    if (!rows.length) txt(ctx, tr('personne encore : sois le premier'), x + w / 2, 200, 13, GREY, 'center', 600);
+    txt(ctx, title, x, 136, 15, PAL.yellow, 'left');
+    if (!rows.length) txt(ctx, tr('personne encore : sois le premier'), x + w / 2, 210, 15, GREY, 'center', 600);
     rows.slice(0, 10).forEach((r, i) => {
-      const y = 158 + i * 26, own = me && r.name === me.name && mine && r.score === mine.score;
-      if (own) { ctx.fillStyle = PANEL; ctx.fillRect(x - 8, y - 12, w + 16, 24); }
-      txt(ctx, String(i + 1), x + 18, y, 13, i < 3 ? PAL.yellow : GREY, 'right');
+      const y = 162 + i * 26, own = me && r.name === me.name && mine && r.score === mine.score;
+      if (own) rect(ctx, x - 8, y - 12, w + 16, 24, PANEL);
+      txt(ctx, String(i + 1), x + 18, y, 14, i < 3 ? PAL.yellow : GREY, 'right');
       if (SKINS[r.skin]) skinIcon(ctx, r.skin, x + 40, y, 0.8);
-      txt(ctx, r.name, x + 62, y, 14, own ? PAL.cyan : PAL.white, 'left', 700);
-      txt(ctx, String(r.score), x + w, y, 14, own ? PAL.cyan : PAL.white, 'right');
+      txt(ctx, r.name, x + 62, y, 15, own ? PAL.cyan : PAL.white, 'left', 700);
+      txt(ctx, String(r.score), x + w, y, 15, own ? PAL.cyan : PAL.white, 'right');
     });
-    txt(ctx, mine ? tr('toi : {name}  ·  n°{r}  ·  {s}', { name: me.name, r: mine.rank, s: mine.score }) : tr('pas encore de score ici'), x, 436, 13, mine ? PAL.cyan : GREY, 'left', 600);
+    txt(ctx, mine ? tr('toi : {name}  ·  n°{r}  ·  {s}', { name: me.name, r: mine.rank, s: mine.score }) : tr('pas encore de score ici'), x, 438, 14, mine ? PAL.cyan : GREY, 'left', 600);
   });
-  button(ctx, 'back', tr('RETOUR'), W / 2 - 100, 480, 200, 44);
+  button(ctx, 'back', tr('RETOUR'), 360, 468, 240, 54);
 }
 
+// ---------- Fin de partie ----------
+// L'objectif le plus proche d'être atteint : une bonne raison de relancer.
+function nearest(meta) {
+  let best = null, k = 0.35;
+  for (const a of ACHIEVEMENTS) { const v = (meta.ach[a.id] || 0) / a.target; if (v < 1 && v > k) { k = v; best = a; } }
+  return best;
+}
 export function drawOver(ctx, t, sim, result, ready, ui) {
-  veil(ctx, 0.76); corner(ctx, ui); wallet(ctx, ui.meta);
-  txt(ctx, String(sim.score), W / 2, 130, 110, result.record ? PAL.yellow : PAL.white, 'center', 900);
-  txt(ctx, result.record ? tr('NOUVEAU RECORD') : sim.score === result.best ? tr('record égalé : {n}', { n: result.best }) : tr('record {l} : {b}  ·  il te manquait {d}', { l: tr(level(sim.lv.id).name), b: result.best, d: result.best - sim.score }), W / 2, 206, 18, result.record ? PAL.yellow : GREY);
-  const stats = [[tr('MULT MAX'), `x${sim.maxMult}`], [tr('KILLS'), sim.kills], [tr('CHAÎNE'), `x${sim.bestChain}`], [tr('FRÔLEMENTS'), sim.grazes], [tr('CLUTCHS'), sim.clutches], [tr('TEMPS'), `${sim.t.toFixed(1)}s`]];
-  const cw = 140, x0 = W / 2 - (stats.length * cw) / 2 + cw / 2;
-  stats.forEach(([k, v], i) => { txt(ctx, String(v), x0 + i * cw, 262, 24, PAL.cyan); txt(ctx, k, x0 + i * cw, 288, 11, GREY, 'center', 600); });
-  txt(ctx, tr('run n°{n}  ·  skin {s}  ·  tué par {k}', { n: result.n, s: tr(SKINS[sim.skin] ? SKINS[sim.skin].name : 'VIF'), k: KILLER[ui.by] ? tr(KILLER[ui.by]) : '?' }), W / 2, 322, 13, PAL.red, 'center', 600);
-  const r = result.reward, pi = r.pass;
-  txt(ctx, `+${r.shards} ◆   ·   +${r.xp} XP`, W / 2, 350, 16, PAL.yellow);
-  passBar(ctx, pi, W / 2 - 200, 368, 400);
-  txt(ctx, pi.max ? tr('pass terminé') : r.tierUp ? tr('PALIER {t} ATTEINT  ·  récompense à prendre dans le pass', { t: pi.tier }) : tr('pass : encore {x} XP avant le palier {u}', { x: pi.need - pi.into, u: pi.tier + 1 }), W / 2, 390, 13, r.tierUp ? PAL.yellow : GREY, 'center', 600);
-  if (ui.rank && ui.rank.today) txt(ctx, tr('MONDIAL AUJOURD\'HUI : n°{r}  ·  {name}', { r: ui.rank.today.rank, name: ui.rank.name }), W / 2, 232, 13, PAL.cyan);
-  const news = [...(result.newLevels || []).map((n) => tr('NIVEAU DÉBLOQUÉ : {n}', { n: tr(n) })), ...(r.newSkins || []).map((n) => tr('SKIN GAGNÉ : {n}', { n: tr(n) })), ...r.missionsDone.map((n) => tr('MISSION RÉUSSIE : {n}', { n: tr(n) }))];
-  if (news.length) txt(ctx, news.join('   ·   '), W / 2, 410, 13, PAL.cyan);
+  const r = result.reward, pi = r.pass, name = result.defi ? tr('DÉFI DU JOUR') : tr(sim.lv.name);
+  veil(ctx, 0.8); wallet(ctx, ui.meta);
+  txt(ctx, `${name}  ·  ${tr(sim.df.name)}`, W - 20, 32, 14, GREY, 'right');
+  txt(ctx, String(sim.score), MID, 96, 92, result.record ? PAL.yellow : PAL.white, 'center', 900);
+  txt(ctx, result.record ? tr('NOUVEAU RECORD') : sim.score === result.best ? tr('record égalé : {n}', { n: result.best }) : tr('record : {b}  ·  il te manquait {d}', { b: result.best, d: result.best - sim.score }), MID, 160, 20, result.record ? PAL.yellow : GREY);
+  const stats = [[tr('MEILLEUR x'), `x${sim.maxMult}`], [tr('TUÉS'), sim.kills], [tr('À LA SUITE'), sim.bestChain], [tr('FRÔLEMENTS'), sim.grazes], [tr('PARFAITS'), sim.clutches], [tr('TEMPS'), `${sim.t.toFixed(1)}s`]];
+  stats.forEach(([k, v], i) => { const x = 130 + i * 140; txt(ctx, String(v), x, 206, 26, PAL.cyan); txt(ctx, k, x, 232, 14, GREY, 'center', 600, 134); });
+  txt(ctx, tr('partie n°{n}  ·  tué par {k}', { n: result.n, k: KILLER[ui.by] ? tr(KILLER[ui.by]) : '?' }), MID, 264, 16, PAL.red, 'center', 600);
+  txt(ctx, `+${r.shards} ◆   ·   +${r.xp} XP`, MID, 292, 18, PAL.yellow);
+  bar(ctx, MID - 200, 308, 400, 8, pi.max ? (ui.meta.mastery % MASTERY.xp) / MASTERY.xp : pi.into / pi.need, pi.max ? PAL.yellow : PAL.cyan);
+  txt(ctx, pi.max ? tr('MAÎTRISE {n}', { n: masteryLevel(ui.meta) }) : r.tierUp ? tr('PALIER {t} ATTEINT  ·  récompense à prendre dans le pass', { t: pi.tier }) : tr('pass : encore {x} XP avant le palier {u}', { x: pi.need - pi.into, u: pi.tier + 1 }), MID, 332, 14, r.tierUp ? PAL.yellow : GREY, 'center', 600);
+  const news = [...(r.newExtreme ? [tr('MODE EXTRÊME DÉBLOQUÉ')] : []), ...(result.newLevels || []).map((n) => tr('NIVEAU DÉBLOQUÉ : {n}', { n: tr(n) })), ...r.newSkins.map((n) => tr('SKIN GAGNÉ : {n}', { n: tr(n) })),
+    ...r.newAch.map((n) => tr('SUCCÈS : {n}', { n: tr(n) })), ...r.missionsDone.map((n) => tr('MISSION RÉUSSIE : {n}', { n: tr(n) }))];
+  if (ui.rank && ui.rank.today) news.unshift(tr('MONDIAL AUJOURD\'HUI : n°{r}  ·  {name}', { r: ui.rank.today.rank, name: ui.rank.name }));
+  const near = nearest(ui.meta);
+  if (!news.length && near) txt(ctx, tr('BIENTÔT : {n}  ·  {d}  ({a}/{b})', { n: tr(near.name), d: tr(near.desc), a: ui.meta.ach[near.id], b: near.target }), MID, 362, 15, PAL.white, 'center', 700, 900);
+  for (let i = 0; i < Math.min(2, Math.ceil(news.length / 2)); i++) txt(ctx, news.slice(i * 2, i ? news.length : 2).join('   ·   '), MID, 358 + i * 22, 16, PAL.cyan, 'center', 800, 920);
   if (ready) {
-    ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? tr('TOUCHE POUR REJOUER') : tr('R  OU  CLIC  =  REJOUER'), W / 2, 440, 24, PAL.yellow); ctx.globalAlpha = 1;
-    const nb = ui.board ? 4 : 3, bw = ui.board ? 124 : 162, bx = (i) => W / 2 - (nb * bw + (nb - 1) * 12) / 2 + i * (bw + 12);
-    button(ctx, 'menu', tr('MENU'), bx(0), 468, bw, 40, { size: 14 });
-    button(ctx, 'shop', tr('ATELIER'), bx(1), 468, bw, 40, { color: PAL.cyan, size: 14 });
-    button(ctx, 'pass', r.toClaim ? tr('PASS  ·  {n} À PRENDRE', { n: r.toClaim }) : tr('PASS'), bx(2), 468, bw, 40, { color: r.toClaim ? PAL.yellow : PAL.cyan, size: r.toClaim ? 12 : 14 });
-    if (ui.board) button(ctx, 'board', tr('CLASSEMENT'), bx(3), 468, bw, 40, { color: PAL.cyan, size: 14 });
+    ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? tr('TOUCHE POUR REJOUER') : tr('R  OU  CLIC  =  REJOUER'), MID, 420, 28, PAL.yellow); ctx.globalAlpha = 1;
+    const nav = [['menu', tr('MENU'), PAL.white], ['shop', tr('ATELIER'), PAL.cyan], ['pass', r.toClaim ? `${tr('PASS')} (${r.toClaim})` : tr('PASS'), r.toClaim ? PAL.yellow : PAL.cyan], ['ach', tr('SUCCÈS'), PAL.cyan]];
+    if (ui.board) nav.push(['board', tr('CLASSEMENT'), PAL.cyan]);
+    const bw = 168, x0 = MID - (nav.length * bw + (nav.length - 1) * 10) / 2;
+    nav.forEach(([id, label, color], i) => button(ctx, id, label, x0 + i * (bw + 10), 466, bw, 54, { color }));
   }
-  if (!ui.touch) txt(ctx, ui.copied ? tr('journal copié') : tr('L = copier le journal'), W - 20, H - 26, 11, GREY, 'right', 600);
 }

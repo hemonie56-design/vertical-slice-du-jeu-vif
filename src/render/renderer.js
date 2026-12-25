@@ -3,6 +3,7 @@ import { CFG } from '../engine/config.js';
 import { PAL, FONT } from './palette.js';
 import { SPRITES } from './sprites.js';
 import { fxShake } from './fx.js';
+import { trailDot } from '../ui/screens.js';
 
 const { W, H } = CFG;
 
@@ -18,7 +19,25 @@ function at(ctx, x, y, angle, alpha, draw) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.globalAlpha = alpha; draw(); ctx.restore();
 }
 
-export function drawWorld(ctx, view, sim, fx, aim, skinDef = { color: PAL.cyan, shape: 'losange' }) {
+// Annonces du boss : couloir de la ruée, directions de la couronne (les deux places vides restent sans trait), cercle de la secousse.
+function drawBossTell(ctx, e, df) {
+  const B = CFG.boss;
+  if (e.state === 'aim') {
+    const locked = e.stT <= B.lock * df.tele; ctx.strokeStyle = PAL.red;
+    for (const [w, a] of locked ? [[e.r * 2, 0.28], [3, 0.9]] : [[3, 0.4]]) { ctx.lineWidth = w; ctx.globalAlpha = a; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + e.dx * 1200, e.y + e.dy * 1200); ctx.stroke(); }
+  } else if (e.state === 'ring') {
+    ctx.strokeStyle = PAL.yellow; ctx.lineWidth = 2; ctx.globalAlpha = 0.55; const len = 60 + (1 - e.stT / (B.ringAim * df.tele)) * 120;
+    for (let i = 0; i < B.ringN; i++) { if (i === e.gap || i === (e.gap + 1) % B.ringN) continue; const a = i / B.ringN * Math.PI * 2; ctx.beginPath(); ctx.moveTo(e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r); ctx.lineTo(e.x + Math.cos(a) * (e.r + len), e.y + Math.sin(a) * (e.r + len)); ctx.stroke(); }
+  } else if (e.state === 'quakeAim' || e.state === 'quake') {
+    const k = e.state === 'quake' ? 1 : 1 - e.stT / (B.quakeAim * df.tele);
+    ctx.fillStyle = PAL.red; ctx.globalAlpha = 0.12 + (e.state === 'quake' ? 0.4 : 0); ctx.beginPath(); ctx.arc(e.x, e.y, B.quakeR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = PAL.red; ctx.lineWidth = 3; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(e.x, e.y, B.quakeR * k, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.setLineDash([8, 6]); ctx.arc(e.x, e.y, B.quakeR, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.globalAlpha = 1;
+}
+
+export function drawWorld(ctx, view, sim, fx, aim, skinDef = { color: PAL.cyan, shape: 'losange' }, trail = 'aucune') {
+  const strong = fx.opts.contrast; // contraste renforcé : fond noir, contours blancs sur tout ce qui tue
   const skin = skinDef.color, shape = skinDef.shape;
   const [sx, sy] = fxShake(fx);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -26,7 +45,7 @@ export function drawWorld(ctx, view, sim, fx, aim, skinDef = { color: PAL.cyan, 
   ctx.setTransform(view.scale, 0, 0, view.scale, view.ox + sx * view.scale, view.oy + sy * view.scale);
 
   // Arène
-  ctx.fillStyle = sim.lv.bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = strong ? '#000' : sim.lv.bg; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = PAL.ink;
   for (let x = 40; x < W; x += 40) for (let y = 30; y < H; y += 40) ctx.fillRect(x - 1, y - 1, 2, 2);
 
@@ -46,7 +65,7 @@ export function drawWorld(ctx, view, sim, fx, aim, skinDef = { color: PAL.cyan, 
   for (let i = 0; i < CFG.heat.max; i++) {
     const f = Math.max(0, Math.min(1, sim.heat - i));
     ctx.fillStyle = PAL.ink; ctx.fillRect(20 + i * segW + 2, H - 12, segW - 4, 5);
-    ctx.fillStyle = sim.heatIdle > CFG.heat.delay ? PAL.red : PAL.cyan; ctx.fillRect(20 + i * segW + 2, H - 12, (segW - 4) * f, 5);
+    ctx.fillStyle = sim.heatIdle > sim.st.heatDelay / (sim.st.overheat ? 2 : 1) ? PAL.red : PAL.cyan; ctx.fillRect(20 + i * segW + 2, H - 12, (segW - 4) * f, 5);
   }
 
   // Télégraphies
@@ -56,7 +75,7 @@ export function drawWorld(ctx, view, sim, fx, aim, skinDef = { color: PAL.cyan, 
       ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 4 + e.spawnT * 40, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     } else if (e.kind === 'charger' && e.state === 'aim') {
-      const locked = e.stT <= CFG.charger.lock;
+      const locked = e.stT <= sim.df.lock;
       const lane = (w, a) => { ctx.strokeStyle = PAL.red; ctx.lineWidth = w; ctx.globalAlpha = a; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + e.dx * 1200, e.y + e.dy * 1200); ctx.stroke(); };
       if (locked) lane(e.r * 2, 0.28); // couloir verrouillé : largeur réelle de ce qui tue
       lane(2, locked ? 0.9 : 0.35); ctx.globalAlpha = 1;
@@ -66,13 +85,17 @@ export function drawWorld(ctx, view, sim, fx, aim, skinDef = { color: PAL.cyan, 
     }
   }
 
+  if (sim.boss && sim.boss.spawnT <= 0) drawBossTell(ctx, sim.boss, sim.df);
+  for (const o of sim.echoes) { ctx.strokeStyle = PAL.cyan; ctx.lineWidth = 2; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.arc(o.x, o.y, sim.st.echo * (1 - o.t / CFG.echo.delay * 0.7), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; }
+  for (const d of fx.dots) trailDot(ctx, trail, d.x, d.y, d.life / d.max, fx.t + d.x * 0.01);
+
   // Sillage du dash à la largeur réelle de ce qui tue (rayon killR), pour qu'un kill « sans contact » se lise.
   ctx.fillStyle = skin;
   for (const g of fx.ghosts) { ctx.globalAlpha = (g.life / g.max) * 0.16; ctx.beginPath(); ctx.arc(g.x, g.y, sim.st.killR, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
   for (const g of fx.ghosts) at(ctx, g.x, g.y, g.a, (g.life / g.max) * 0.5, () => SPRITES.player(ctx, CFG.player.r, true, skin, shape));
-  for (const e of sim.enemies) at(ctx, e.x, e.y, Math.atan2(e.dy, e.dx), e.spawnT > 0 ? 0.25 : 1, () => SPRITES[e.kind](ctx, e.r));
-  for (const b of sim.bullets) at(ctx, b.x, b.y, 0, 1, () => SPRITES.bullet(ctx, b.r));
+  for (const e of sim.enemies) at(ctx, e.x, e.y, Math.atan2(e.dy, e.dx), e.spawnT > 0 ? 0.25 : 1, () => { SPRITES[e.kind](ctx, e.r, e); if (strong) { ctx.strokeStyle = PAL.white; ctx.lineWidth = 2; ctx.stroke(); } });
+  for (const b of sim.bullets) at(ctx, b.x, b.y, 0, 1, () => { SPRITES.bullet(ctx, b.r); if (strong) { ctx.strokeStyle = PAL.white; ctx.lineWidth = 2; ctx.stroke(); } });
 
   // Joueur : anneau de frôlement + arc de recharge du dash
   const p = sim.player, P = CFG.player;

@@ -10,5 +10,12 @@ CREATE TABLE IF NOT EXISTS scores (
   created INTEGER NOT NULL,
   PRIMARY KEY (player, level, day)
 );
+-- Parties déjà reçues : la même partie ne compte qu'une fois, pour un seul joueur.
+CREATE TABLE IF NOT EXISTS runs (
+  hash    TEXT    PRIMARY KEY,
+  player  TEXT    NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS runs_player ON runs (player, created DESC);
 CREATE INDEX IF NOT EXISTS scores_level_score ON scores (level, score DESC);
 CREATE INDEX IF NOT EXISTS scores_level_day_score ON scores (level, day, score DESC);

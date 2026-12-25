@@ -3,11 +3,14 @@
 // iPhone / iPad : pas d'invite possible, on affiche la marche à suivre.
 let deferred = null, installed = false;
 
-export function initInstall() {
+// canReload : dit si l'on peut recharger sans gêner (jamais pendant une partie).
+export function initInstall(canReload = () => false) {
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; });
   window.addEventListener('appinstalled', () => { deferred = null; installed = true; });
   if ('serviceWorker' in navigator) {
-    try { navigator.serviceWorker.register('./sw.js').catch(() => {}); } catch { /* page intégrée ou navigateur qui refuse : le jeu marche sans */ }
+    const had = !!navigator.serviceWorker.controller; // première installation : rien à recharger
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; const go = () => (canReload() ? location.reload() : setTimeout(go, 1000)); go(); });
+    try { navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {}); } catch { /* page intégrée ou navigateur qui refuse : le jeu marche sans */ }
   }
 }
 

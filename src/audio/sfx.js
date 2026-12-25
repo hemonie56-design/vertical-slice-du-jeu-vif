@@ -92,6 +92,15 @@ export function sfxEvent(ev) {
     case 'choice': tone('triangle', 440, 440, 0.1, 0.15); tone('triangle', 660, 660, 0.14, 0.15, 0.09); break;
     case 'upgrade': tone('square', 523, 523, 0.07, 0.12); tone('square', 784, 784, 0.07, 0.12, 0.06); tone('square', 1047, 1047, 0.12, 0.12, 0.12); break;
     case 'reward': tone('triangle', 784, 784, 0.08, 0.18); tone('triangle', 1175, 1175, 0.16, 0.18, 0.07); break;
+    case 'slice': tone('square', 1200, 500, 0.05, 0.1); break;
+    case 'echo': tone('sine', 220, 70, 0.22, 0.25); noise(0.12, 0.3, 700); break;
+    case 'bump': tone('triangle', 200, 120, 0.12, 0.2); break;
+    case 'tutostep': tone('triangle', 660, 660, 0.08, 0.18); tone('triangle', 990, 990, 0.14, 0.18, 0.08); break;
+    case 'boss': tone('sawtooth', 70, 55, 0.7, 0.3); tone('sawtooth', 105, 82, 0.7, 0.2, 0.1); break;
+    case 'bosshit': tone('sawtooth', 200, 60, 0.25, 0.3); noise(0.2, 0.5, 500); break;
+    case 'bossdown': [0, 4, 7, 12, 16].forEach((n, i) => tone('square', 262 * semi(n), 262 * semi(n), 0.16, 0.14, i * 0.08)); noise(0.5, 0.5, 300); break;
+    case 'bossflee': tone('sine', 300, 90, 0.4, 0.15); break;
+    case 'quake': tone('sine', 90, 35, 0.35, 0.4); noise(0.3, 0.45, 200); break;
     case 'ui': tone('sine', 600, 600, 0.04, 0.1); break;
     case 'death': tone('sawtooth', 440, 40, 0.7, 0.3); noise(0.5, 0.5, 400); break;
   }

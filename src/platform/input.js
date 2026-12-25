@@ -9,6 +9,8 @@ const REL_GAIN = 1.5;           // glissement relatif : 1 px logique de doigt = 
 // rien n'est caché) et un tap dashe vers la visée sans la déplacer. La souris n'est pas concernée.
 export function createInput(canvas, getView, relative = false) {
   let lastRaw = null;
+  let held = null;
+  const fingers = new Map(); // doigts posés et leur dernière position
   const st = { ax: CFG.W / 2, ay: CFG.H / 2, dx: 1, dy: 0, buf: 0, touch: false, relative, aimId: null, onAction: () => {}, onKey: () => {}, onGesture: () => {} };
   const toLogical = (e, lift = true) => {
     const v = getView(), r = canvas.getBoundingClientRect();
@@ -25,8 +27,11 @@ export function createInput(canvas, getView, relative = false) {
 
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'touch') { aim(toLogical(e)); return; }
-    if (e.pointerId !== st.aimId) return;
     const p = toLogical(e);
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, p);
+    if (e.pointerId !== st.aimId) return;
+    if (held && Math.hypot(p.x - held.x, p.y - held.y) < 14) return; // le doigt qui reprend la visée doit vraiment glisser : un tap qui tremble ne déplace pas le joueur
+    held = null;
     if (!relative) aim(p);
     else if (lastRaw) { const mx = p.x - lastRaw.x, my = p.y - lastRaw.y, m = Math.hypot(mx, my); if (m > 2) { st.dx = mx / m; st.dy = my / m; } }
     if (relative && lastRaw) aim({ x: Math.max(0, Math.min(CFG.W, st.ax + (p.x - lastRaw.x) * REL_GAIN)), y: Math.max(0, Math.min(CFG.H, st.ay + (p.y - lastRaw.y) * REL_GAIN)) });
@@ -36,11 +41,13 @@ export function createInput(canvas, getView, relative = false) {
     e.preventDefault();
     st.touch = e.pointerType === 'touch';
     const pos = toLogical(e);
+    if (st.touch) fingers.set(e.pointerId, pos);
     // Tactile : le premier doigt vise, les suivants ne font que dasher (ils ne déplacent pas la visée).
-    if (!st.touch || st.aimId === null) { st.aimId = e.pointerId; lastRaw = pos; if (!st.touch || !relative) aim(pos); }
+    if (!st.touch || st.aimId === null) { st.aimId = e.pointerId; lastRaw = pos; held = null; if (!st.touch || !relative) aim(pos); }
     press(toLogical(e, false));
   });
-  const release = (e) => { if (e.pointerId === st.aimId) { st.aimId = null; lastRaw = null; } st.onGesture(); };
+  const release = (e) => { fingers.delete(e.pointerId); if (e.pointerId === st.aimId) { const next = fingers.entries().next().value; st.aimId = next ? next[0] : null; lastRaw = held = next ? next[1] : null; } // un autre doigt encore posé reprend la visée
+    st.onGesture(); };
   canvas.addEventListener('pointerup', release);       // sur tactile, c'est le relâchement qui autorise l'audio
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());

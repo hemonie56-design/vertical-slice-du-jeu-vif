@@ -1,13 +1,13 @@
 // Progression entre les runs : éclats, atelier, bonus de connexion, pass de saison.
 // Fonctions pures sur un objet « meta » : pas d'horloge ici (les dates sont passées en argument),
 // pour que la même logique tourne côté serveur (Roblox) sans changement.
-export const DAILY = [30, 40, 50, 60, 80, 100, 200]; // éclats pour les jours 1 à 7 de la série
+export const DAILY = [40, 50, 60, 70, 80, 100, 160]; // éclats pour les jours 1 à 7 de la série
 
 export const PERMS = [
-  { id: 'prime', name: 'PRIME', desc: '+10 % d\'éclats gagnés par run', costs: [300, 700, 1500] },
-  { id: 'relance', name: 'RELANCE', desc: '+1 relance des cartes par run', costs: [250, 800] },
-  { id: 'depart', name: 'DÉPART CHAUD', desc: 'Commence un cran de multiplicateur plus haut', costs: [400, 1200] },
-  { id: 'garde', name: 'GARDE', desc: 'Commence la run avec un bouclier', costs: [1500] },
+  { id: 'prime', name: 'PRIME', desc: '+10 % d\'éclats ◆ par partie', costs: [150, 350, 700] },
+  { id: 'relance', name: 'RELANCE', desc: 'Change tes cartes 1 fois de plus par partie', costs: [250, 800] },
+  { id: 'depart', name: 'DÉPART CHAUD', desc: 'Commence avec +1 au multiplicateur', costs: [400, 1200] },
+  { id: 'garde', name: 'GARDE', desc: 'Commence la partie avec un bouclier', costs: [1500] },
   { id: 'carte', name: '4e CARTE', desc: '4 cartes au choix au lieu de 3', costs: [2000] },
 ];
 
@@ -22,9 +22,9 @@ export const SKINS = {
   givre: { name: 'GIVRE', color: '#f4f6ff', shape: 'losange', how: { pass: 10 }, perk: { text: 'chasseurs 8 % plus lents, mais score −5 %', mul: { chaserSpeed: 0.92 }, add: { scoreMult: -0.05 } } },
   fleche: { name: 'FLÈCHE', color: '#2ee6d6', shape: 'fleche', how: { cost: 400 }, perk: { text: 'dash plus long, mais recharge un peu plus lente', add: { dashDist: 35 }, mul: { dashCd: 1.12 } } },
   etoile: { name: 'ÉTOILE', color: '#8ab4ff', shape: 'etoile', how: { cost: 900 }, perk: { text: 'frôlement plus large, mais dash qui tue moins large', add: { grazeR: 8, killR: -5 } } },
-  comete: { name: 'COMÈTE', color: '#f4f6ff', shape: 'orbe', how: { feat: 'atteins le x8', label: 'x8' }, perk: { text: 'commence à x2, mais le multiplicateur redescend plus vite', heat: 1, mul: { heatDecay: 1.3 } } },
-  eclair: { name: 'ÉCLAIR', color: '#9dff6a', shape: 'eclair', how: { feat: 'survis 60 s', label: '60 s' }, perk: { text: 'dash rechargé plus vite, mais plus court', mul: { dashCd: 0.9 }, add: { dashDist: -30 } } },
-  spectre: { name: 'SPECTRE', color: '#c7b8ff', shape: 'anneau', how: { feat: '7 jours de bonus d\'affilée', label: '7 JOURS' }, perk: { text: 'un bouclier pendant les 20 premières secondes', shieldFor: 20 } },
+  comete: { name: 'COMÈTE', color: '#f4f6ff', shape: 'orbe', how: { feat: 'atteins le x8 en NORMAL ou plus', label: 'x8' }, perk: { text: 'commence à x2, mais le multiplicateur redescend plus vite', heat: 1, mul: { heatDecay: 1.3 } } },
+  eclair: { name: 'ÉCLAIR', color: '#9dff6a', shape: 'eclair', how: { feat: 'survis 60 s en NORMAL ou plus', label: '60 s' }, perk: { text: 'dash rechargé plus vite, mais plus court', mul: { dashCd: 0.9 }, add: { dashDist: -30 } } },
+  spectre: { name: 'SPECTRE', color: '#c7b8ff', shape: 'anneau', how: { feat: 'récupère 7 bonus du jour', label: '7 BONUS' }, perk: { text: 'un bouclier pendant les 20 premières secondes', shieldFor: 20 } },
   violet: { name: 'VIOLET', color: '#a78bfa', shape: 'losange', how: { premium: true } },
   or: { name: 'OR', color: '#e8c36a', shape: 'losange', how: { premium: true } },
   prisme: { name: 'PRISME', color: '#7dffb0', shape: 'etoile', how: { premium: true } },
@@ -56,17 +56,59 @@ export const PASS_MAX_XP = PASS.cost.reduce((a, b) => a + b, 0);
 export const MISSIONS = [
   { id: 'graze', label: 'Frôle 25 fois', stat: 'grazes', mode: 'sum', target: 25 },
   { id: 'kills', label: 'Tue 20 ennemis', stat: 'kills', mode: 'sum', target: 20 },
-  { id: 'clutch', label: 'Réussis 3 clutchs', stat: 'clutches', mode: 'sum', target: 3 },
+  { id: 'clutch', label: 'Réussis 3 PARFAITS', stat: 'clutches', mode: 'sum', target: 3 },
   { id: 'mult', label: 'Atteins le x4', stat: 'maxMult', mode: 'best', target: 4 },
   { id: 'time', label: 'Survis 40 s', stat: 't', mode: 'best', target: 40 },
-  { id: 'chain', label: 'Enchaîne 3 kills', stat: 'bestChain', mode: 'best', target: 3 },
+  { id: 'chain', label: 'Tue 3 ennemis à la suite', stat: 'bestChain', mode: 'best', target: 3 },
   { id: 'runs', label: 'Joue 5 parties', stat: 'runs', mode: 'sum', target: 5 },
   { id: 'score', label: 'Marque 1500 points', stat: 'score', mode: 'best', target: 1500 },
 ];
 export const MISSION_REWARD = { shards: 40, xp: 60 };
+const EASY = ['graze', 'kills', 'runs']; // chaque jour contient au moins une mission à la portée d'un débutant
+
+// Défi du jour : la même partie pour tout le monde (graine et niveau tirés de la date UTC, équipement neutre), essais illimités.
+export const CHALLENGE = { first: { shards: 30, xp: 30 }, goals: [[500, 10], [1500, 10], [4000, 20]] };
+const hash = (str) => { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
+export const challengeOf = (day) => ({ day, seed: hash(`vif-defi-${day}`), level: ['arene', 'essaim', 'mitraille', 'ruee'][Math.floor(Date.parse(`${day}T00:00:00Z`) / 86400000) % 4], diff: 'nor' });
+export const NEUTRAL = { heat: 0, shield: 0, rerolls: 0, choices: 3, perk: null, skin: 'cyan' };
+
+// Maîtrise : l'XP gagnée une fois le pass terminé n'est jamais perdue.
+export const MASTERY = { xp: 500, shards: 40 };
+export const masteryLevel = (meta) => Math.floor(meta.mastery / MASTERY.xp);
+
+// Traînées : purement décoratives, rien d'autre ne change.
+export const TRAILS = [
+  { id: 'aucune', name: 'AUCUNE', cost: 0 }, { id: 'bulles', name: 'BULLES', cost: 300 }, { id: 'neige', name: 'NEIGE', cost: 300 },
+  { id: 'neon', name: 'NÉON', cost: 700 }, { id: 'aurore', name: 'AURORE', cost: 700 }, { id: 'galaxie', name: 'GALAXIE', cost: 1500 },
+];
+
+// Succès, payés une seule fois. val lit la partie qui vient de finir (s) et les cumuls (m.tot) ; on garde la meilleure valeur.
+const ranked = (s) => !s.df || s.df.id !== 'dec', climbed = (s) => (s.maxMult > (s.startMult || 1) ? s.maxMult : 0);
+export const ACHIEVEMENTS = [
+  { id: 'premier', name: 'PREMIER PAS', desc: 'Finis une partie', target: 1, shards: 20, val: (s, m) => m.tot.runs },
+  { id: 'tete', name: 'TÊTE BRÛLÉE', desc: 'Frôle 10 fois en une partie', target: 10, shards: 30, val: (s) => s.grazes },
+  { id: 'habitue', name: 'HABITUÉ', desc: 'Joue 10 parties', target: 10, shards: 40, val: (s, m) => m.tot.runs },
+  { id: 'survivant', name: 'SURVIVANT', desc: 'Survis 30 s', target: 30, shards: 40, val: (s) => s.t },
+  { id: 'chaud', name: 'ÇA CHAUFFE', desc: 'Atteins le x4', target: 4, shards: 40, val: climbed },
+  { id: 'score2', name: 'BEAU SCORE', desc: 'Marque 2000 points', target: 2000, shards: 60, val: (s) => s.score },
+  { id: 'trait', name: 'D\'UN SEUL TRAIT', desc: 'Tue 5 ennemis à la suite', target: 5, shards: 60, val: (s) => s.bestChain },
+  { id: 'milli', name: 'AU MILLIMÈTRE', desc: '5 PARFAITS en une partie', target: 5, shards: 80, val: (s) => s.clutches },
+  { id: 'colosse', name: 'TOMBEUR DE COLOSSE', desc: 'Bats le Colosse', target: 1, shards: 80, val: (s) => s.bosses || 0 },
+  { id: 'fidele', name: 'FIDÈLE', desc: 'Joue 7 défis du jour', target: 7, shards: 100, val: (s, m) => m.tot.challenges },
+  { id: 'pilier', name: 'PILIER', desc: 'Joue 100 parties', target: 100, shards: 100, val: (s, m) => m.tot.runs },
+  { id: 'score10', name: 'VIRTUOSE', desc: '10000 points, NORMAL ou plus', target: 10000, shards: 200, val: (s) => (ranked(s) ? s.score : 0) },
+  { id: 'fond', name: 'À FOND', desc: 'x8 et 90 s en une partie', target: 90, shards: 200, val: (s) => (climbed(s) >= 8 ? s.t : 0) },
+  { id: 'tornade', name: 'TORNADE', desc: 'Tue 10 ennemis à la suite', target: 10, shards: 200, val: (s) => s.bestChain },
+  { id: 'increvable', name: 'INCREVABLE', desc: 'Survis 120 s, NORMAL ou plus', target: 120, shards: 250, val: (s) => (ranked(s) ? s.t : 0) },
+  { id: 'terrain', name: 'TOUT TERRAIN', desc: '3000 points dans les 4 niveaux', target: 4, shards: 250, val: (s, m) => ['arene', 'essaim', 'mitraille', 'ruee'].filter((l) => Math.max(m.levelBest[l] || 0, m.levelBest[`${l}:ext`] || 0) >= 3000).length },
+  { id: 'sanspeur', name: 'SANS PEUR', desc: 'Bats le Colosse en EXTRÊME', target: 1, shards: 300, val: (s) => (s.df && s.df.id === 'ext' ? s.bosses : 0) },
+];
+export const achieved = (meta, a) => (meta.ach[a.id] || 0) >= a.target;
+
 const mission = (id) => MISSIONS.find((m) => m.id === id);
 
-export const newMeta = () => ({ shards: 0, perm: {}, daily: { last: '', streak: 0 }, pass: { season: PASS.season, xp: 0, claimed: [] }, missions: { day: '', list: [] }, premium: false, skin: 'cyan', skins: ['cyan'], level: 'arene', levelBest: {} });
+export const newMeta = () => ({ v: 2, shards: 0, perm: {}, daily: { last: '', streak: 0 }, pass: { season: PASS.season, xp: 0, claimed: [] }, missions: { day: '', list: [] }, premium: false, skin: 'cyan', skins: ['cyan'], level: 'arene', levelBest: {}, diff: 'nor', extreme: false, mastery: 0,
+  trail: 'aucune', trails: ['aucune'], ach: {}, tot: { runs: 0, kills: 0, grazes: 0, bosses: 0, challenges: 0 }, challenge: { day: '', best: 0, tries: 0 } });
 
 // Répare une sauvegarde ancienne ou abîmée sans rien perdre de valide.
 export function normalizeMeta(m) {
@@ -74,11 +116,15 @@ export function normalizeMeta(m) {
   if (!m || typeof m !== 'object') return d;
   const perm = {};
   for (const p of PERMS) perm[p.id] = Math.min(p.costs.length, int(m.perm && m.perm[p.id]));
+  // Le prix de PRIME a baissé (version 2) : l'écart est rendu à ceux qui l'avaient déjà payée.
+  const refund = m.v >= 2 ? 0 : [0, 150, 500, 1300][perm.prime];
+  const trails = ['aucune', ...(Array.isArray(m.trails) ? m.trails.filter((t) => t !== 'aucune' && TRAILS.some((x) => x.id === t)) : [])];
+  const nums = (o, keys) => Object.fromEntries(keys.map((k) => [k, int(o && o[k])])), ch = m.challenge || {};
   const skins = Array.isArray(m.skins) ? m.skins.filter((s) => SKINS[s]) : [];
   if (!skins.includes('cyan')) skins.unshift('cyan');
   const sameSeason = m.pass && m.pass.season === PASS.season;
   return {
-    shards: int(m.shards), perm,
+    v: 2, shards: int(m.shards) + refund, perm,
     daily: { last: typeof (m.daily && m.daily.last) === 'string' ? m.daily.last : '', streak: int(m.daily && m.daily.streak) },
     pass: { season: PASS.season, xp: sameSeason ? int(m.pass.xp) : 0, claimed: sameSeason && Array.isArray(m.pass.claimed) ? m.pass.claimed.filter((t) => Number.isInteger(t) && t >= 1 && t <= PASS.tiers.length) : [] },
     missions: { day: typeof (m.missions && m.missions.day) === 'string' ? m.missions.day : '',
@@ -86,6 +132,10 @@ export function normalizeMeta(m) {
     premium: false, skin: skins.includes(m.skin) ? m.skin : 'cyan', skins,
     level: typeof m.level === 'string' ? m.level : 'arene',
     levelBest: Object.fromEntries(Object.entries(m.levelBest && typeof m.levelBest === 'object' ? m.levelBest : {}).filter(([, v]) => Number.isFinite(v) && v >= 0).map(([k, v]) => [k, Math.floor(v)])),
+    diff: ['dec', 'nor', 'ext'].includes(m.diff) ? m.diff : 'nor', extreme: !!m.extreme, mastery: int(m.mastery),
+    trail: trails.includes(m.trail) ? m.trail : 'aucune', trails,
+    ach: nums(m.ach, ACHIEVEMENTS.map((a) => a.id)), tot: nums(m.tot, ['runs', 'kills', 'grazes', 'bosses', 'challenges']),
+    challenge: { day: typeof ch.day === 'string' ? ch.day : '', best: int(ch.best), tries: int(ch.tries) },
   };
 }
 
@@ -116,14 +166,23 @@ export function selectSkin(meta, id) {
   meta.skin = id; return true;
 }
 
-// Bonus de connexion : une fois par jour ; la série continue si le dernier bonus date d'hier, sinon elle repart au jour 1.
-export function dailyState(meta, today, yesterday) {
-  if (meta.daily.last === today) return { available: false, day: ((meta.daily.streak - 1) % DAILY.length) + 1, reward: 0 };
-  const streak = meta.daily.last === yesterday ? meta.daily.streak + 1 : 1, day = ((streak - 1) % DAILY.length) + 1;
+export function buyTrail(meta, id) {
+  const t = TRAILS.find((x) => x.id === id);
+  if (!t) return false;
+  if (!meta.trails.includes(id)) { if (meta.shards < t.cost) return false; meta.shards -= t.cost; meta.trails.push(id); }
+  meta.trail = id;
+  return true;
+}
+
+// Bonus de connexion : une fois par jour. Manquer un jour ne fait rien perdre : on reprend à la case suivante.
+// Une date antérieure au dernier bonus (horloge reculée) ne donne rien.
+export function dailyState(meta, today) {
+  if (meta.daily.last >= today) return { available: false, day: ((meta.daily.streak - 1) % DAILY.length) + 1, reward: 0 };
+  const streak = meta.daily.streak + 1, day = ((streak - 1) % DAILY.length) + 1;
   return { available: true, streak, day, reward: DAILY[day - 1] };
 }
-export function claimDaily(meta, today, yesterday) {
-  const st = dailyState(meta, today, yesterday);
+export function claimDaily(meta, today) {
+  const st = dailyState(meta, today);
   if (!st.available) return 0;
   meta.daily = { last: today, streak: st.streak }; meta.shards += st.reward;
   if (st.streak >= 7) earnSkin(meta, 'spectre', []);
@@ -155,30 +214,52 @@ export function claimTier(meta, t) {
 
 // Tire les 3 missions du jour si la date a changé. Aucun hasard : tout vient de la date.
 export function rollMissions(meta, today) {
-  if (!today || meta.missions.day === today) return false;
-  let h = 0; for (const c of today) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  meta.missions = { day: today, list: [0, 1, 2].map((i) => ({ id: MISSIONS[(h + i * 3) % MISSIONS.length].id, progress: 0, done: false })) };
+  if (!today || meta.missions.day >= today) return false;
+  const h = hash(today), easy = EASY[h % EASY.length], rest = MISSIONS.filter((m) => m.id !== easy), a = (h >>> 8) % rest.length, b = (a + 1 + ((h >>> 16) % (rest.length - 1))) % rest.length;
+  meta.missions = { day: today, list: [easy, rest[a].id, rest[b].id].map((id) => ({ id, progress: 0, done: false })) };
   return true;
 }
 
 // Ce qu'une partie rapporte. Lu depuis l'état final de la simulation.
+// early : tout ce qui ne dépend pas de la survie monte en 20 s, pour que mourir exprès en boucle ne rapporte jamais plus que jouer.
 export function runRewards(meta, sim) {
-  const base = Math.floor(sim.score / 100) + 3 * sim.maxMult + 2 * Math.floor(sim.t / 10);
-  return { shards: Math.round(base * (1 + 0.1 * permLevel(meta, 'prime')) * ((sim.st && sim.st.shardMult) || 1)), xp: 15 + Math.floor(sim.t) + 5 * (sim.maxMult - 1) + Math.min(30, sim.kills || 0) };
+  const early = Math.min(1, sim.t / 20), df = sim.df || { shards: 1 };
+  const base = Math.min(150, Math.floor(sim.score / 100)) + 3 * sim.maxMult * early + 2 * Math.floor(sim.t / 10) + 15 * (sim.bosses || 0);
+  return { shards: Math.round(base * df.shards * (1 + 0.1 * permLevel(meta, 'prime')) * ((sim.st && sim.st.shardMult) || 1)),
+    xp: Math.round((15 + 5 * (sim.maxMult - 1)) * early + Math.floor(sim.t) + Math.min(30, sim.kills || 0) + 20 * (sim.bosses || 0)) };
 }
-export function applyRun(meta, sim, today = '') {
-  const r = runRewards(meta, sim), before = passTier(meta), missionsDone = [];
+
+// today : date locale du joueur (missions). defi : jour du défi si la partie en était un.
+export function applyRun(meta, sim, today = '', defi = '') {
+  const r = runRewards(meta, sim), before = passTier(meta), missionsDone = [], isRanked = ranked(sim);
+  const climb = climbed(sim); // un multiplicateur offert par l'équipement de départ ne valide rien
   rollMissions(meta, today);
   for (const m of meta.missions.list) {
     if (m.done) continue;
-    const def = mission(m.id), v = def.stat === 'runs' ? 1 : Math.floor(sim[def.stat] || 0);
+    const def = mission(m.id), v = def.stat === 'runs' ? 1 : def.stat === 'maxMult' ? climb : Math.floor(sim[def.stat] || 0);
     m.progress = Math.min(def.target, def.mode === 'sum' ? m.progress + v : Math.max(m.progress, v));
     if (m.progress >= def.target) { m.done = true; missionsDone.push(def.label); r.shards += MISSION_REWARD.shards; r.xp += MISSION_REWARD.xp; }
   }
-  const newSkins = [];
-  if (sim.maxMult >= 8) earnSkin(meta, 'comete', newSkins);
-  if (sim.t >= 60) earnSkin(meta, 'eclair', newSkins);
+  let challenge = null;
+  if (defi && meta.challenge.day <= defi) {
+    if (meta.challenge.day !== defi) { meta.challenge = { day: defi, best: 0, tries: 0 }; meta.tot.challenges++; r.shards += CHALLENGE.first.shards; r.xp += CHALLENGE.first.xp; }
+    const c = meta.challenge, old = c.best; c.tries++; c.best = Math.max(old, sim.score);
+    for (const [score, shards] of CHALLENGE.goals) if (old < score && c.best >= score) r.shards += shards;
+    challenge = { record: c.best > old, best: c.best };
+  }
+  const T = meta.tot; T.runs++; T.kills += sim.kills || 0; T.grazes += sim.grazes || 0; T.bosses += sim.bosses || 0;
+  const newAch = [];
+  for (const a of ACHIEVEMENTS) {
+    const had = achieved(meta, a); meta.ach[a.id] = Math.min(a.target, Math.max(meta.ach[a.id] || 0, Math.floor(a.val(sim, meta) || 0)));
+    if (!had && achieved(meta, a)) { newAch.push(a.name); r.shards += a.shards; }
+  }
+  const newSkins = [], newExtreme = !meta.extreme && isRanked && (sim.t >= 60 || sim.bosses > 0);
+  if (newExtreme) meta.extreme = true;
+  if (climb >= 8 && isRanked) earnSkin(meta, 'comete', newSkins);
+  if (sim.t >= 60 && isRanked) earnSkin(meta, 'eclair', newSkins);
+  const over = Math.max(0, meta.pass.xp + r.xp - PASS_MAX_XP), lvl = masteryLevel(meta); // après le pass, l'XP nourrit la maîtrise
+  meta.pass.xp = Math.min(PASS_MAX_XP, meta.pass.xp + r.xp); meta.mastery += over;
+  const mastery = masteryLevel(meta) - lvl; r.shards += mastery * MASTERY.shards;
   meta.shards += r.shards;
-  meta.pass.xp = Math.min(PASS_MAX_XP, meta.pass.xp + r.xp);
-  return { ...r, missionsDone, newSkins, tierUp: passTier(meta) > before, pass: passInfo(meta), toClaim: claimable(meta).length };
+  return { ...r, missionsDone, newSkins, newAch, newExtreme, challenge, mastery, tierUp: passTier(meta) > before, pass: passInfo(meta), toClaim: claimable(meta).length };
 }

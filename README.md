@@ -16,14 +16,15 @@ Le jeu est une app web installable : une fois ouvert depuis une adresse en https
 - iPhone / iPad (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».
 
 `sw.js` gère le hors ligne ; `npm test` vérifie que sa liste couvre tous les fichiers du jeu.
+Avant chaque publication : `npm run stamp`, qui change l'empreinte du cache et déclenche la mise à jour chez les joueurs (`npm test` échoue si on l'oublie).
 
 ## Commandes
 - Souris ou doigt : bouger
 - Clic, espace ou tap : dash (tue ce qu'il traverse)
-- R ou clic : rejouer · M : son · L : copier le journal des runs
+- R ou clic : rejouer · Échap ou P : pause · M : son · L (hors partie) : copier le journal des parties
 
 ## Développement
-- `npm test` : vérification de syntaxe et tests de simulation
+- `npm test` : vérification de syntaxe, tests de simulation et du serveur de classement
 - `npm run ab` : comparaison des variantes d'équilibrage par un bot
 - Variantes de test : `/?v=B1`, `/?v=B2`, `/?v=B3` ; tactile relatif : `/?touch=rel`
 

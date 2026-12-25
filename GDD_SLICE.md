@@ -10,7 +10,7 @@
 
 ## Mécanique signature : la CHAUFFE
 - Passer à moins de 34 px d'un danger sans le toucher = frôlement (+0,5 niveau, +5 pts × mult).
-- À moins de 7 px = CLUTCH (+1 niveau, +25 pts × mult, ralenti de 0,25 s).
+- À moins de 7 px = PARFAIT (+1 niveau, +25 pts × mult, ralenti de 0,25 s).
 - Pendant le dash tu es invincible mais tu ne frôles pas : la sécurité ne rapporte rien.
 - Sans frôlement ni kill pendant 1,6 s, la chauffe redescend (0,7 niveau/s).
 
@@ -25,6 +25,15 @@
 - Flèche (chargeur, 30 pts) : ligne de visée 0,8 s, verrouillée les 0,3 dernières, puis ruée.
 - Carré (tireur, 20 pts) : garde ses distances, anneau jaune 0,5 s puis 3 balles. Balles intuables.
 
+## Le Colosse (boss)
+- Arrive à 40 s (30 s en DÉCOUVERTE), revient toutes les 60 s ; les vagues s'arrêtent pendant le combat, il s'enfuit au bout de 25 s.
+- Seul un dash à travers lui le blesse : 3 coups (5 en EXTRÊME). Il est ensuite intouchable 2 s (gris).
+- Ruée (couloir rouge), couronne de balles (l'espace vide est la sortie), secousse (cercle ; dès le 2e boss, ou en EXTRÊME). Le battre donne une carte.
+
+## Difficultés
+- DÉCOUVERTE : ennemis × 0,8, deux boucliers. NORMAL : la référence. EXTRÊME : ennemis × 1,15, score × 1,5, se débloque en battant le Colosse ou en tenant 60 s en NORMAL.
+- Premier lancement : tutoriel de trois gestes, sans mort possible, puis une vraie partie en DÉCOUVERTE.
+
 ## Game feel (critères vérifiables)
 - Télégraphie : rien ne peut tuer sans 0,5 s d'annonce visible (spawn, ruée, tir).
 - Hitstop : 40 ms par kill (+15 ms par maillon, max 100 ms) ; 250 ms à la mort.
@@ -34,4 +43,4 @@
 - Son : 100 % synthèse WebAudio ; la hauteur du « kill » monte avec le multiplicateur.
 
 ## Hors périmètre (Phase 1)
-Réseau, comptes, menus d'options, méta-progression, plusieurs arènes, assets dessinés.
+Comptes, achats réels. (Méta-progression, réglages, niveaux et classement ont été ajoutés depuis : voir `COMMERCIAL.md`.)

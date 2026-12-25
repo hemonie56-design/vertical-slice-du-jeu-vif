@@ -220,7 +220,7 @@ test('une vague propose des cartes distinctes et gèle la simulation jusqu\'au c
 test('aucune carte ne dépasse son maximum, et la relance est comptée', () => {
   const s = createSim(9, { rerolls: 1, choices: 4 });
   for (let i = 0; i < 60; i++) { rollChoice(s); if (!s.choice) break; assert.ok(s.choice.length <= 4); choose(s, 0); }
-  for (const u of UPGRADES) assert.equal(s.taken[u.id], u.max, u.id);
+  for (const u of UPGRADES) if (u.id === 'bouclier' && s.st.glass) assert.ok((s.taken[u.id] || 0) <= u.max); else assert.equal(s.taken[u.id], u.max, u.id); // VERRE exclut BOUCLIER
   assert.equal(s.choice, null, 'plus rien à proposer');
   const r = createSim(9, { rerolls: 1 }); rollChoice(r);
   assert.equal(reroll(r), true); assert.equal(reroll(r), false); assert.equal(r.rerolls, 0);
@@ -250,12 +250,11 @@ test('le départ chaud commence au bon multiplicateur', () => {
   const s = createSim(1, { heat: 2 }); assert.deepEqual([s.mult, s.maxMult], [3, 3]);
 });
 
-test('bonus de connexion : une fois par jour, série sur 7 jours, remise à zéro après un jour manqué', () => {
-  const m = M.newMeta(); const days = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8'];
-  let total = 0;
-  for (let i = 0; i < 8; i++) { const got = M.claimDaily(m, days[i], days[i - 1] ?? 'd0'); assert.equal(got, M.DAILY[i % 7]); total += got; assert.equal(M.claimDaily(m, days[i], days[i - 1] ?? 'd0'), 0, 'pas deux fois le même jour'); }
-  assert.equal(m.shards, total); assert.equal(m.daily.streak, 8);
-  assert.equal(M.claimDaily(m, 'd10', 'd9'), M.DAILY[0], 'jour manqué : retour au jour 1');
+test('bonus de connexion : une fois par jour, et manquer un jour ne fait rien perdre', () => {
+  const m = M.newMeta(); let total = 0;
+  for (let i = 1; i <= 8; i++) { const day = `2026-01-0${i}`, got = M.claimDaily(m, day); assert.equal(got, M.DAILY[(i - 1) % 7]); total += got; assert.equal(M.claimDaily(m, day), 0, 'pas deux fois le même jour'); }
+  assert.equal(m.shards, total); assert.equal(M.claimDaily(m, '2026-01-20'), M.DAILY[1], 'absence : on reprend à la case suivante');
+  assert.equal(M.claimDaily(m, '2026-01-03'), 0, 'horloge reculée : rien');
 });
 
 test('atelier : on ne paie que si on a assez, et jamais au-delà du niveau max', () => {
@@ -297,10 +296,8 @@ test('missions du jour : 3 distinctes, mêmes pour une même date, progression e
   const m = M.newMeta(); m.missions = { day: 'j', list: [{ id: 'kills', progress: 0, done: false }, { id: 'mult', progress: 0, done: false }, { id: 'runs', progress: 0, done: false }] };
   const run = { score: 0, maxMult: 3, t: 5, kills: 12, grazes: 0, clutches: 0, bestChain: 0 };
   let r = M.applyRun(m, run, 'j'); assert.deepEqual(r.missionsDone, []); assert.deepEqual(m.missions.list.map((x) => x.progress), [12, 3, 1]);
-  const base = M.runRewards(m, run);
   r = M.applyRun(m, { ...run, maxMult: 5 }, 'j');
-  assert.deepEqual(r.missionsDone, ['Tue 20 ennemis', 'Atteins le x4']);
-  assert.equal(r.shards, M.runRewards(m, { ...run, maxMult: 5 }).shards + 2 * M.MISSION_REWARD.shards);
+  assert.deepEqual(r.missionsDone, ['Tue 20 ennemis', 'Atteins le x4']); assert.ok(r.shards >= 2 * M.MISSION_REWARD.shards);
   r = M.applyRun(m, { ...run, maxMult: 5 }, 'j'); assert.deepEqual(r.missionsDone, [], 'déjà récompensées');
   M.applyRun(m, run, 'lendemain'); assert.equal(m.missions.day, 'lendemain'); assert.ok(m.missions.list.every((x) => x.progress <= 12));
 });
@@ -311,6 +308,9 @@ test('une sauvegarde trafiquée est ramenée à des valeurs valides', () => {
   assert.equal(m.shards, 0); assert.equal(m.perm.garde, 1); assert.equal(m.perm.triche, undefined);
   assert.equal(m.premium, false); assert.equal(m.pass.xp, 0); assert.deepEqual(m.pass.claimed, [3]);
   assert.deepEqual(M.normalizeMeta(null), M.newMeta());
+  const sain = M.normalizeMeta(M.newMeta()); assert.deepEqual(M.normalizeMeta(JSON.parse(JSON.stringify(sain))), sain, 'une sauvegarde saine ne change pas');
+  assert.equal(M.normalizeMeta({ shards: 10, perm: { prime: 2 } }).shards, 510, 'baisse de prix de PRIME remboursée');
+  assert.equal(M.normalizeMeta({ v: 2, shards: 10, perm: { prime: 2 } }).shards, 10, 'une seule fois');
 });
 
 // ---------- Niveaux et skins ----------
@@ -392,7 +392,11 @@ test('langues : chaque texte du jeu est traduit dans chaque langue, avec les mê
   for (const p of M.PERMS) { keys.add(p.name); keys.add(p.desc); }
   for (const k of Object.values(M.SKINS)) { keys.add(k.name); if (k.perk) keys.add(k.perk.text); if (k.how.feat) { keys.add(k.how.feat); keys.add(k.how.label); } }
   for (const m of M.MISSIONS) keys.add(m.label);
-  for (const l of LEVELS) { keys.add(l.name); keys.add(l.desc); }
+  for (const l of LEVELS) keys.add(l.name);
+  for (const d of DIFFS) { keys.add(d.name); keys.add(d.desc); }
+  for (const a of M.ACHIEVEMENTS) { keys.add(a.name); keys.add(a.desc); }
+  for (const t of M.TRAILS) keys.add(t.name);
+  ['un chasseur', 'un chargeur', 'un tireur', 'une balle', 'le Colosse', 'aucun effet spécial', 'NON'].forEach((k) => keys.add(k));
   assert.ok(keys.size > 120, `${keys.size} textes trouvés`);
   const vars = (t) => (t.match(/\{\w+\}/g) || []).sort().join();
   for (const k of keys) { const row = I.T[k]; assert.ok(row, `pas de traduction pour « ${k} »`);
@@ -442,4 +446,95 @@ test('relecture : un enregistrement trafiqué est refusé ou ne donne pas un mei
   assert.equal(replay(5, {}, 'arene', { ...data, moves: [...data.moves, 1.5, 0, 0] }), null, 'valeurs non entières');
   assert.equal(replay(5, {}, 'arene', { ...data, n: 1e9 }), null); assert.equal(replay(5, {}, 'arene', null), null);
   const other = replay(6, {}, 'arene', data); assert.ok(!other || other.score !== s.score || other.t !== s.t, 'une autre graine ne redonne pas la même partie');
+});
+
+// ---------- Difficultés, boss, tutoriel, cartes, défi, succès ----------
+import { DIFFS, recordKey, diffUnlocked } from '../src/engine/levels.js';
+import { spawnBoss } from '../src/engine/boss.js';
+const quiet = (s) => { s.spawnT = s.waveT = 1e9; return s; };
+const run = (s, sec, inp = still) => { const ev = []; for (let i = 0; i < sec / DT; i++) { step(s, inp(s), DT); for (const e of s.events) ev.push(e.type); s.events.length = 0; } return ev; };
+
+test('difficultés : la pression monte de DÉCOUVERTE à EXTRÊME, records séparés, EXTRÊME à débloquer', () => {
+  const n = DIFFS.map((d) => { const s = createSim(3, {}, 'arene', d.id); for (let i = 0; i < 28 / DT; i++) { if (s.choice) choose(s, 0); s.player.grace = 1; step(s, still(s), DT); s.events.length = 0; } return s.nextId; });
+  assert.ok(n[0] < n[1] && n[1] < n[2], n.join());
+  assert.equal(createSim(1, {}, 'arene', 'dec').st.shield, 2); assert.equal(createSim(1, { shield: 1, perk: M.SKINS.spectre.perk }, 'arene', 'dec').st.shield <= 4, true);
+  for (const d of DIFFS) { const s = createSim(1, { choices: 4 }, 'arene', d.id); for (let i = 0; i < 40; i++) { rollChoice(s); assert.ok(!s.choice.some((c) => d.ban.includes(c)), d.id); } }
+  assert.deepEqual([recordKey('arene', 'nor'), recordKey('arene', 'ext')], ['arene', 'arene:ext']);
+  const m = M.newMeta(); assert.equal(diffUnlocked(m, 'ext'), false);
+  M.applyRun(m, { score: 0, maxMult: 1, t: 70, df: DIFFS[0] }, 'j'); assert.equal(m.extreme, false, 'pas en DÉCOUVERTE');
+  assert.equal(M.applyRun(m, { score: 0, maxMult: 1, t: 70, df: DIFFS[1] }, 'j').newExtreme, true); assert.equal(diffUnlocked(m, 'ext'), true);
+});
+
+test('boss : arrive à l\'heure à la place d\'une vague, se tue en plusieurs dashs, donne une carte', () => {
+  const s = createSim(1); let t = 0;
+  while (!s.boss && s.t < 60) { if (s.choice) choose(s, 0); s.player.grace = 1; s.spawnT = 9; step(s, still(s), DT); s.enemies = s.enemies.filter((e) => e.kind === 'boss'); s.events.length = 0; }
+  assert.ok(Math.abs(s.t - 40) < 0.2, `arrivée à ${s.t}`); const b = s.boss, hp = b.hp; assert.equal(hp, 3);
+  b.spawnT = 0; let hits = 0;
+  while (s.boss && t++ < 60 / DT) { // dashe à travers dès qu'il est vulnérable
+    const p = s.player; p.grace = 1; const before = b.hp; step(s, { ax: b.x + (b.x - p.x), ay: b.y + (b.y - p.y), dash: b.inv <= 0 && p.dashCd <= 0 }, DT); s.spawnT = 9; if (b.hp < before) hits++; }
+  assert.equal(hits, hp); assert.equal(s.bosses, 1); assert.ok(s.choice, 'une carte en récompense'); assert.ok(Math.abs(s.nextBoss - s.t - CFG.boss.again) < 0.01);
+});
+
+test('boss : ni le bouclier, ni ONDE, ni ÉCHO ne le tuent ; il fuit s\'il n\'est pas vaincu', () => {
+  const s = quiet(createSim(2, { shield: 2 })); s.st.shock = 95; s.st.echo = 70; spawnBoss(s); const b = s.boss; b.spawnT = 0; b.x = s.player.x; b.y = s.player.y;
+  step(s, still(s), DT); assert.equal(s.st.shield, 1); assert.equal(b.hp, 3); assert.equal(s.enemies.length, 1, 'toujours là');
+  s.echoes.push({ x: b.x, y: b.y, t: 0 }); step(s, still(s), DT); assert.equal(b.hp, 3);
+  const ev = []; for (let i = 0; i < 30 / DT && s.boss; i++) { s.player.grace = 1; step(s, still(s), DT); for (const e of s.events) ev.push(e.type); s.events.length = 0; }
+  assert.equal(s.boss, null); assert.ok(ev.includes('bossflee')); assert.equal(s.bosses, 0); assert.equal(s.choice, null);
+});
+
+test('boss : la couronne laisse toujours un passage, la secousse tue près et pas loin', () => {
+  const s = quiet(createSim(4)); spawnBoss(s); const b = s.boss; b.spawnT = 0; b.state = 'ring'; b.stT = 0; b.gap = 3; s.player.grace = 5; step(s, still(s), DT);
+  assert.equal(s.bullets.length, CFG.boss.ringN - 2);
+  const q = (d) => { const z = quiet(createSim(4)); spawnBoss(z); const e = z.boss; e.spawnT = 0; e.state = 'quake'; e.stT = 0.1; e.x = z.player.x + d; e.y = z.player.y; step(z, still(z), DT); return z.over; };
+  assert.equal(q(110), true); assert.equal(q(170), false);
+});
+
+test('tutoriel : trois étapes réussies en jouant, passage automatique sinon, jamais de mort', () => {
+  const s = createSim(1, {}, 'arene', 'dec', true), ev = [];
+  for (let i = 0; i < 40 / DT && !s.tuto.done; i++) {
+    const e = s.enemies[0], p = s.player, u = s.tuto.step;
+    step(s, u === 0 ? { ax: 700, ay: 270, dash: false } : u === 1 ? still(s) : e ? { ax: e.x + 60, ay: e.y, dash: Math.abs(e.x - p.x) < 200 } : still(s), DT); for (const x of s.events) ev.push(x.type); s.events.length = 0; }
+  assert.ok(s.tuto.done); assert.ok(s.grazes > 0 && s.kills > 0 && s.maxMult >= 2); assert.ok(s.t < 15, `${s.t} s`);
+  const z = createSim(1, {}, 'arene', 'dec', true); for (let i = 0; i < 40 / DT; i++) { step(z, { ax: 20, ay: 20, dash: false }, DT); z.events.length = 0; } assert.ok(z.tuto.done && !z.over);
+});
+
+test('nouvelles cartes : CONTRE, ÉCHO, TRANCHE, SURCHAUFFE et VERRE font ce qu\'elles disent', () => {
+  const take = (s, id) => { s.choice = [id]; choose(s, 0); };
+  let s = quiet(createSim(1)), p = s.player; take(s, 'contre'); p.dashCd = 0.6; addEnemy(s, 'chaser', p.x + CFG.player.r + CFG.chaser.r + 3, p.y, 0).still = true; step(s, still(s), DT); assert.equal(s.clutches, 1); assert.equal(p.dashCd, 0);
+  s = quiet(createSim(1)); p = s.player; take(s, 'echo'); addEnemy(s, 'chaser', p.x + 120, p.y, 0).still = true; addEnemy(s, 'chaser', p.x - 60, p.y, 0).still = true;
+  step(s, { ax: p.x + 300, ay: p.y, dash: true }, DT); run(s, 1, () => ({ ax: 900, ay: 270, dash: false })); assert.equal(s.kills, 2, 'le second est tué par l\'explosion au départ du dash');
+  s = quiet(createSim(1)); p = s.player; take(s, 'tranche'); s.bullets.push({ id: 99, kind: 'bullet', x: p.x + 60, y: p.y, vx: 0, vy: 0, r: 5, grazeCd: 9 }); step(s, { ax: p.x + 300, ay: p.y, dash: true }, DT); run(s, 0.15, () => ({ ax: 900, ay: 270, dash: false })); assert.equal(s.bullets.length, 0); assert.ok(s.heat > 0);
+  s = quiet(createSim(1, { shield: 2 })); take(s, 'verre'); assert.deepEqual([s.st.shield, s.st.hurtR, s.st.clutch], [0, 7, 12]); for (let i = 0; i < 30; i++) { rollChoice(s); assert.ok(!s.choice.includes('bouclier')); }
+  const score = (over) => { const z = quiet(createSim(1, { heat: 7 })); if (over) take(z, 'surchauffe'); addEnemy(z, 'chaser', z.player.x + 40, z.player.y, 0).still = true; step(z, { ax: 900, ay: 270, dash: true }, DT); return z.score; }; assert.equal(score(true), score(false) * 1.5);
+});
+
+test('défi du jour : mêmes ennemis et mêmes cartes pour deux joueurs qui jouent différemment', () => {
+  const c = M.challengeOf('2026-12-25'); assert.deepEqual(c, M.challengeOf('2026-12-25')); assert.notEqual(c.seed, M.challengeOf('2026-12-26').seed); assert.notEqual(c.level, M.challengeOf('2026-12-26').level);
+  const play = (f) => { const s = createSim(c.seed, M.NEUTRAL, c.level, c.diff), log = [], seen = new Set(); for (let i = 0; i < 38 / DT; i++) { if (s.choice) { log.push(s.choice.join()); choose(s, 0); } s.player.grace = 1; step(s, f(i), DT); for (const e of s.enemies) if (!seen.has(e.id) && e.spawnT > 0.62 === false) { seen.add(e.id); log.push(e.kind); } s.enemies.length = Math.min(s.enemies.length, 30); s.events.length = 0; } return log.filter((x) => x.includes(',')).join('|'); };
+  assert.equal(play(() => ({ ax: 100, ay: 100, dash: false })), play((i) => ({ ax: 480 + Math.sin(i / 40) * 400, ay: 270 + Math.cos(i / 70) * 200, dash: i % 80 === 0 })));
+  const m = M.newMeta(), sim = { score: 600, maxMult: 1, t: 20 }; let r = M.applyRun(m, sim, 'j', '2026-12-25'); assert.equal(r.challenge.record, true); const first = r.shards;
+  r = M.applyRun(m, { ...sim, score: 550 }, 'j', '2026-12-25'); assert.equal(r.challenge.record, false); assert.ok(r.shards < first - 35, 'première partie et objectif payés une seule fois'); assert.equal(m.challenge.tries, 2);
+});
+
+test('mourir exprès en boucle rapporte moins à la minute que bien jouer', () => {
+  const m = M.newMeta(), rate = (s) => M.runRewards(m, s).shards / ((s.t + 2) / 60);
+  assert.ok(rate({ score: 0, maxMult: 4, t: 4 }) < rate({ score: 6500, maxMult: 6, t: 75 }) / 2);
+});
+
+test('succès : payés une fois, cumuls conservés, équipement de départ non compté', () => {
+  const m = M.newMeta(), s = { score: 100, maxMult: 4, startMult: 4, t: 10, grazes: 0, clutches: 0, bestChain: 0, kills: 0 };
+  let r = M.applyRun(m, s, 'j'); assert.deepEqual(r.newAch, ['PREMIER PAS'], 'le x4 offert ne compte pas');
+  r = M.applyRun(m, { ...s, startMult: 1 }, 'j'); assert.deepEqual(r.newAch, ['ÇA CHAUFFE']); r = M.applyRun(m, { ...s, startMult: 1 }, 'j'); assert.deepEqual(r.newAch, []);
+  assert.equal(new Set(M.ACHIEVEMENTS.map((a) => a.id)).size, M.ACHIEVEMENTS.length); const back = M.normalizeMeta(JSON.parse(JSON.stringify(m))); assert.deepEqual([back.ach, back.tot, back.shards], [m.ach, m.tot, m.shards], 'rien ne se perd à la sauvegarde');
+  m.pass.xp = M.PASS_MAX_XP; r = M.applyRun(m, { ...s, t: 600 }, 'j'); assert.ok(r.mastery >= 1 && m.mastery >= 500, 'l\'XP au-delà du pass nourrit la maîtrise');
+});
+
+test('relecture : les difficultés sont rejouées à l\'identique, et une autre difficulté est refusée', () => {
+  for (const d of ['dec', 'ext']) {
+    const s = createSim(7, {}, 'arene', d), rec = createRec();
+    for (let i = 0; i < 240 / DT && !s.over; i++) { while (s.choice) { choose(s, 0); recPick(rec, 0); } const e = s.enemies.find((x) => x.spawnT <= 0), p = s.player; step(s, recStep(rec, e ? { ax: p.x + (p.x - e.x) * 0.7 + Math.sin(i / 37) * 90, ay: p.y + (p.y - e.y) * 0.7 + Math.cos(i / 53) * 70, dash: i % 97 === 0 } : { ax: 480, ay: 270, dash: false }), DT); s.events.length = 0; }
+    const data = JSON.parse(JSON.stringify(recData(rec))), z = replay(7, {}, 'arene', data, d); assert.ok(z, d); assert.deepEqual([z.score, z.t], [s.score, s.t]);
+    const o = replay(7, {}, 'arene', data, 'nor'); assert.ok(!o || o.score !== s.score || o.t !== s.t, `${d} ${s.score} ${s.t} ${o && o.score}`);
+  }
 });

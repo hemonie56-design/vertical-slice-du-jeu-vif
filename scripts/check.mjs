@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { stamp } from './stamp.mjs';
 
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : p; });
 const files = [...walk('src'), ...walk('test'), ...walk('scripts'), ...walk('server'), 'server.mjs', 'sw.js'].filter((f) => /\.m?js$/.test(f));
@@ -36,3 +37,5 @@ const missing = needed.filter((f) => !listed.includes(f)), ghost = listed.filter
 if (missing.length || ghost.length) { console.error('sw.js : fichiers manquants', missing, 'fichiers inexistants', ghost); process.exit(1); }
 JSON.parse(readFileSync('manifest.webmanifest', 'utf8'));
 console.log(`check: hors ligne, ${listed.length} fichiers en cache`);
+
+if (!sw.includes(`'${stamp()}'`)) { console.error('sw.js : empreinte périmée, lancer « npm run stamp » avant de publier'); process.exit(1); }

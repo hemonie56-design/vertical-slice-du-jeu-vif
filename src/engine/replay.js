@@ -6,7 +6,7 @@ import { createSim, step } from './sim.js';
 import { choose, reroll } from './upgrades.js';
 
 // À augmenter dès qu'une règle ou un réglage du moteur change : le serveur refuse les parties d'une autre version.
-export const RULES = 1;
+export const RULES = 2;
 export const REROLL = 9;
 const Q = 2;                        // la visée est arrondie au demi-pixel
 const MAX_STEPS = 20 * 60 / CFG.DT; // 20 minutes : au-delà, la partie n'est pas acceptée
@@ -28,10 +28,10 @@ const ints = (a, max) => Array.isArray(a) && a.length <= max && a.every((v) => N
 
 // Rejoue une partie. Renvoie la simulation finale, ou null si l'enregistrement est invalide
 // (mal formé, choix de carte impossible, ou partie qui ne se termine pas par la mort du joueur au dernier pas).
-export function replay(seed, loadout, levelId, data) {
+export function replay(seed, loadout, levelId, data, diffId = 'nor') {
   if (!data || !Number.isInteger(data.n) || data.n < 1 || data.n > MAX_STEPS) return null;
   if (!ints(data.moves, data.n * 3) || data.moves.length % 3 || !ints(data.dashes, data.n) || !ints(data.picks, 500)) return null;
-  const s = createSim(seed >>> 0, loadout, levelId), { moves, dashes, picks } = data;
+  const s = createSim(seed >>> 0, loadout, levelId, diffId), { moves, dashes, picks } = data;
   let mi = 0, nextMove = moves.length ? moves[0] : -1, di = 0, nextDash = dashes.length ? dashes[0] : -1, pi = 0, qx = 0, qy = 0;
   for (let i = 0; i < data.n; i++) {
     while (s.choice) {

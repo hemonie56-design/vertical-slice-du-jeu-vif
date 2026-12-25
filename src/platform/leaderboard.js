@@ -20,6 +20,7 @@ function playerId() {
 // status : '' | 'loading' | 'ok' | 'error' | 'update' (jeu trop ancien pour le serveur)
 export const board = { level: '', status: '', data: null };
 
+let stale = false; // le serveur a refusé une partie parce que ce jeu n'est plus à jour
 async function call(path, body) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
   try {
@@ -34,7 +35,7 @@ export async function loadBoard(level) {
   board.level = level; board.status = 'loading'; board.data = null;
   const p = playerId(), data = await call(`/top?level=${encodeURIComponent(level)}${p ? `&p=${p}` : ''}`);
   if (board.level !== level) return; // l'utilisateur a changé d'onglet entre-temps
-  board.status = data && !data.update ? 'ok' : 'error'; board.data = data && !data.update ? data : null;
+  board.status = data && !data.update ? 'ok' : data || stale ? 'update' : 'error'; board.data = data && !data.update ? data : null;
 }
 
 // Envoie une partie terminée. Renvoie la place du joueur { name, all, today } ou null.
@@ -43,7 +44,7 @@ export async function submitRun(run) {
   if (!API || !p) return null;
   const data = await call('/score', { rules: RULES, p, ...run });
   if (!data) return null;
-  if (data.update) { board.status = 'update'; return null; }
+  if (data.update) { stale = true; board.status = 'update'; return null; }
   board.level = data.level; board.status = 'ok'; board.data = data;
   return data.me;
 }

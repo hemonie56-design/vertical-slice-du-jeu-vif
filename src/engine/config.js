@@ -12,4 +12,8 @@ export const CFG = {
   charger: { r: 12, pts: 30, from: 8, weight: 0.22, aim: 0.8, lock: 0.3, rush: 820, rest: 0.6 },
   shooter: { r: 12, pts: 20, from: 18, weight: 0.2, speed: 60, keep: 260, every: 2.4, warn: 0.5, spread: 0.22, bullet: 250 },
   bullet: { r: 5 },
+  // Boss : remplace une vague. Il se tue en plusieurs dashs, est intouchable 2 s après chaque coup et finit par fuir.
+  boss: { r: 36, pts: 200, speed: 70, hpMax: 8, telegraph: 1.5, inv: 2, life: 25, again: 60, pause: 1.2, spawnEvery: 2.2, passGrace: 0.4,
+    aim: 1, lock: 0.4, rush: 700, stun: 1.2, ringAim: 0.8, ringN: 12, ringV: 180, quakeAim: 1, quakeR: 130, quakeT: 0.15 },
+  speedCap: 1.3, dashCdMin: 0.4, echo: { delay: 0.5 }, shockCd: 1,
 };

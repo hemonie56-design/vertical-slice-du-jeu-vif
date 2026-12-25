@@ -34,6 +34,14 @@ export const SPRITES = {
     poly(ctx, [r, r, -r, r, -r, -r, r, -r], PAL.red);
     poly(ctx, [r * 1.6, r * 0.3, r, r * 0.3, r, -r * 0.3, r * 1.6, -r * 0.3], PAL.yellow);
   },
+  // Colosse : hexagone massif orienté vers le joueur. Gris = intouchable (il vient d'être blessé).
+  boss(ctx, r, e) {
+    const hurt = e && e.inv > 0, pts = []; for (let i = 0; i < 6; i++) pts.push(Math.cos(i * Math.PI / 3) * r * 1.08, Math.sin(i * Math.PI / 3) * r * 1.08);
+    poly(ctx, pts, hurt ? '#5a6088' : PAL.red);
+    poly(ctx, [r * 0.75, 0, 0, r * 0.45, -r * 0.35, 0, 0, -r * 0.45], hurt ? '#8a90b8' : PAL.bg);
+    ctx.fillStyle = e && e.state === 'stun' ? PAL.white : PAL.yellow; ctx.beginPath(); ctx.arc(r * 0.2, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); for (let i = 0; i < 12; i += 2) ctx[i ? 'lineTo' : 'moveTo'](pts[i], pts[i + 1]); ctx.closePath();
+  },
   bullet(ctx, r) {
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fillStyle = PAL.yellow; ctx.fill();
