@@ -6,6 +6,8 @@ import { addEnemy, addBullet } from '../src/engine/entities.js';
 import { makeRng } from '../src/engine/rng.js';
 import { choose, reroll, rollChoice, UPGRADES } from '../src/engine/upgrades.js';
 import * as M from '../src/engine/meta.js';
+import { readFileSync } from 'node:fs';
+import * as I from '../src/ui/i18n.js';
 import { LEVELS, levelRules, levelUnlocked } from '../src/engine/levels.js';
 
 const DT = CFG.DT;
@@ -380,4 +382,21 @@ test('SPECTRE : le bouclier de départ s\'éteint à 20 s, sans emporter un bouc
     return { left: s.st.shield, seen }; };
   const a = run(0); assert.equal(a.left, 0); assert.ok(a.seen.includes('à19:1') && a.seen.includes('shieldout'));
   assert.equal(run(1).left, 1, 'le bouclier de carte reste');
+});
+
+// ---------- Langues ----------
+test('langues : chaque texte du jeu est traduit dans chaque langue, avec les mêmes variables', () => {
+  const keys = new Set();
+  for (const f of ['src/ui/screens.js', 'src/render/fx.js']) for (const m of readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').matchAll(/\btr\('((?:[^'\\]|\\.)*)'/g)) keys.add(m[1].replace(/\\'/g, "'"));
+  for (const u of UPGRADES) { keys.add(u.name); u.desc.forEach((d) => keys.add(d)); }
+  for (const p of M.PERMS) { keys.add(p.name); keys.add(p.desc); }
+  for (const k of Object.values(M.SKINS)) { keys.add(k.name); if (k.perk) keys.add(k.perk.text); if (k.how.feat) { keys.add(k.how.feat); keys.add(k.how.label); } }
+  for (const m of M.MISSIONS) keys.add(m.label);
+  for (const l of LEVELS) { keys.add(l.name); keys.add(l.desc); }
+  assert.ok(keys.size > 120, `${keys.size} textes trouvés`);
+  const vars = (t) => (t.match(/\{\w+\}/g) || []).sort().join();
+  for (const k of keys) { const row = I.T[k]; assert.ok(row, `pas de traduction pour « ${k} »`);
+    assert.equal(row.length, I.LANGS.length - 1, k); for (const t of row) { assert.ok(t, k); assert.equal(vars(t), vars(k), `variables différentes : ${k}`); } }
+  I.setLang('en'); assert.equal(I.tr('record {n}', { n: 5 }), 'best 5'); I.setLang('es'); assert.equal(I.tr('JOUER'), 'JUGAR');
+  assert.equal(I.setLang('ja'), 'en', 'langue inconnue : anglais'); I.setLang('fr'); assert.equal(I.tr('JOUER'), 'JOUER');
 });

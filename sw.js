@@ -24,6 +24,7 @@ const FILES = [
   'src/render/palette.js',
   'src/render/renderer.js',
   'src/render/sprites.js',
+  'src/ui/i18n.js',
   'src/ui/screens.js',
 ];
 

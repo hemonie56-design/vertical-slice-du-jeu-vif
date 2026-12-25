@@ -5,6 +5,7 @@ import { choose, reroll } from './engine/upgrades.js';
 import { loadoutFrom, SKINS } from './engine/meta.js';
 import { createFx, fxEvent, fxTrail, fxUpdate, fxTimeScale } from './render/fx.js';
 import { fitView, drawWorld } from './render/renderer.js';
+import { setLang, nextLang } from './ui/i18n.js';
 import { beginUi, hit, drawHud, drawChoice, drawTitle, drawShop, drawPass, drawOver, inSoundZone } from './ui/screens.js';
 import { audioUnlock, audioToggle, audioMuted, sfxEvent } from './audio/sfx.js';
 import { createInput } from './platform/input.js';
@@ -48,6 +49,8 @@ function drain() {
 }
 const open = (screen) => { app.skinFocus = loadSave().meta.skin; app.from = app.state === 'over' ? 'over' : 'title'; app.state = screen; sfxEvent({ type: 'ui' }); };
 
+// Langue : celle choisie par le joueur, sinon celle du téléphone, sinon l'anglais.
+{ let saved = null; try { saved = localStorage.getItem('vif.lang'); } catch { /* stockage indisponible */ } setLang(saved || (navigator.language || 'en').slice(0, 2).toLowerCase()); }
 input.onGesture = audioUnlock;
 input.onAction = (pos) => {
   const id = hit(pos);
@@ -64,6 +67,7 @@ input.onAction = (pos) => {
     if (id === 'daily') { if (claimDailyBonus()) sfxEvent({ type: 'reward' }); }
     else if (id === 'shop' || id === 'pass') open(id);
     else if (id === 'install') promptInstall();
+    else if (id === 'lang') { try { localStorage.setItem('vif.lang', nextLang()); } catch { /* stockage indisponible */ } sfxEvent({ type: 'ui' }); }
     else if (id && id.startsWith('level:')) { if (setLevel(id.slice(6))) sfxEvent({ type: 'ui' }); }
     else if (id === 'play' || pos === null) startRun();
   } else if (app.state === 'shop' || app.state === 'pass') {
