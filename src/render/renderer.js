@@ -86,6 +86,7 @@ export function drawWorld(ctx, view, sim, fx, aim, skin = PAL.cyan) {
     for (let i = 0; i < sim.st.shield; i++) { ctx.strokeStyle = PAL.white; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, P.r + 12 + i * 5, 0, Math.PI * 2); ctx.stroke(); }
     const blinkOut = p.grace > 0.1 && Math.floor(fx.t * 20) % 2 === 0; // invincibilité du bouclier : le joueur clignote
     at(ctx, p.x, p.y, Math.atan2(p.dy, p.dx), blinkOut ? 0.35 : 1, () => SPRITES.player(ctx, P.r, ready || p.dashT > 0, skin));
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); // le cœur : seule zone qui peut être touchée
   }
 
   for (const r of fx.rings) {

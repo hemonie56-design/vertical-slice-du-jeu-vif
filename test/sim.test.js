@@ -78,7 +78,8 @@ test('frôlement puis clutch selon la distance, une seule fois par temps de rech
   let s = gapAt(20); assert.deepEqual([s.grazes, s.clutches, s.over], [1, 0, false]); assert.equal(s.heat, CFG.graze.heat);
   s = gapAt(3); assert.deepEqual([s.grazes, s.clutches, s.over], [1, 1, false]); assert.equal(s.mult, 2);
   s = gapAt(60); assert.equal(s.grazes, 0);
-  s = gapAt(-1); assert.equal(s.over, true);
+  s = gapAt(-1); assert.deepEqual([s.over, s.clutches], [false, 1], 'le dessin se touche, pas le cœur : clutch, pas mort');
+  s = gapAt(CFG.player.hurtR - CFG.player.r - 0.5); assert.equal(s.over, true);
 });
 
 test('le dash tue, rend le dash, et enchaîne', () => {
@@ -159,6 +160,8 @@ test('bornes de config : lisibilité, équité, pas de traversée', () => {
     assert.ok(G.clutch > 0 && G.clutch < G.r && G.r <= 60, `${id} : clutch < frôlement <= 60 px`);
     assert.ok(G.cd >= 0.3, `${id} : pas de frôlement en rafale sur la même cible`);
     assert.ok(P.dashCd >= 0.4 && P.dashCd <= 1.5 && P.dashTime > 0 && P.dashTime < P.dashCd, `${id} : dash`);
+    assert.ok(P.hurtR >= 3 && P.hurtR <= P.r, `${id} : cœur plus petit que le dessin`);
+    assert.ok(P.grace >= 0.1 && P.grace <= 0.3, `${id} : grâce en sortie de dash`);
     assert.ok(P.killR >= P.r, `${id} : le dash tue au moins ce qu'il touche`);
     assert.equal(Ht.perKill, 0, `${id} : seul le frôlement monte la chauffe`);
     assert.equal(1 + Ht.max, 8, `${id} : multiplicateur max x8`);
@@ -169,12 +172,12 @@ test('bornes de config : lisibilité, équité, pas de traversée', () => {
     assert.ok(S.waveMinDist >= 100 && S.minDist >= 150, `${id} : distance d'apparition`);
     assert.ok(P.speed > Ch.speedMax, `${id} : le joueur distance un chasseur`);
     // Hors dash, deux objets ne peuvent pas se traverser en un pas de simulation.
-    assert.ok((C.rush + P.speed) * CFG.DT < C.r + P.r, `${id} : chargeur`);
-    assert.ok((Sh.bullet + P.speed) * CFG.DT < B.r + P.r, `${id} : balle`);
+    assert.ok((C.rush + P.speed) * CFG.DT < C.r + P.hurtR, `${id} : chargeur`);
+    assert.ok((Sh.bullet + P.speed) * CFG.DT < B.r + P.hurtR, `${id} : balle`);
     assert.ok((P.dashDist / P.dashTime) * CFG.DT < P.killR + Math.min(Ch.r, C.r, Sh.r), `${id} : le dash ne saute par-dessus personne`);
   }
   setVariant('A');
-  assert.deepEqual([CFG.graze.r, CFG.player.dashCd, CFG.spawn.every], [34, 0.85, 1.3], 'la variante A restaure la référence');
+  assert.deepEqual([CFG.graze.r, CFG.player.dashCd, CFG.spawn.every], [34, 0.7, 1.8], 'la variante A restaure la référence');
 });
 
 test('déterminisme strict : même graine, même suite d\'événements', () => {
@@ -236,7 +239,7 @@ test('le bouclier encaisse un coup, puis on meurt au suivant', () => {
 test('les cartes restent dans des bornes jouables, même toutes cumulées', () => {
   const s = createSim(1); for (const u of UPGRADES) for (let i = 0; i < u.max; i++) u.apply(s.st);
   assert.ok(s.st.dashCd > 0.4 && s.st.grazeR <= 60 && s.st.killR <= 50 && s.st.scoreMult <= 3);
-  assert.ok((CFG.charger.rush * s.st.enemySpeed + CFG.player.speed) * DT < CFG.charger.r + CFG.player.r, 'pas de traversée avec PACTE');
+  assert.ok((CFG.charger.rush * s.st.enemySpeed + CFG.player.speed) * DT < CFG.charger.r + CFG.player.hurtR, 'pas de traversée avec PACTE');
   assert.ok((s.st.dashDist / CFG.player.dashTime) * DT < s.st.killR + CFG.chaser.r);
 });
 

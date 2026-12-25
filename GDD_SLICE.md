@@ -16,9 +16,9 @@
 
 ## Risque / récompense
 - Kill = points × mult × chaîne (kills à moins de 0,7 s, plafond x5). Un kill maintient la chauffe, ne la monte pas.
-- Un kill rend le dash tout de suite ; un dash dans le vide coûte 0,85 s de vulnérabilité.
+- Un kill rend le dash tout de suite ; un dash dans le vide coûte 0,7 s de vulnérabilité.
 - Jouer loin = survivre à x1 (score ridicule). Jouer collé = score ×8, mort à 1 px près.
-- Pression : spawn de 1,3 s → 0,35 s ; vague en anneau toutes les 10 s (4 → 8 ennemis).
+- Pression : spawn de 1,8 s → 0,35 s ; vague en anneau toutes les 10 s (3 → 8 ennemis).
 
 ## Ennemis (silhouette = comportement)
 - Triangle (chasseur, 10 pts) : te suit. Chair à chaîne.
@@ -30,7 +30,7 @@
 - Hitstop : 40 ms par kill (+15 ms par maillon, max 100 ms) ; 250 ms à la mort.
 - Screenshake : proportionnel à l'événement, toujours < 14 px, amorti en < 0,4 s.
 - Tampon d'entrée : un clic donné jusqu'à 100 ms trop tôt part dès que le dash est prêt (le hitstop ne compte pas).
-- Grâce : 60 ms d'invincibilité en sortie de dash.
+- Grâce : 150 ms d'invincibilité en sortie de dash. Cœur du joueur (5 px) plus petit que son dessin (9 px).
 - Son : 100 % synthèse WebAudio ; la hauteur du « kill » monte avec le multiplicateur.
 
 ## Hors périmètre (Phase 1)

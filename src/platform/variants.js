@@ -5,10 +5,9 @@ import { CFG } from '../engine/config.js';
 export const VARIANTS = {
   A: [],                              // référence
   B1: [['graze', 'r', 40]],           // frôlement plus large (34 -> 40)
-  B2: [['player', 'dashCd', 0.7]],    // dash plus fréquent (0,85 -> 0,7)
-  B3: [['spawn', 'every', 1.0]],      // début plus dense (1,3 -> 1,0)
 };
-const BASE = VARIANTS.B1.concat(VARIANTS.B2, VARIANTS.B3).map(([a, b]) => [a, b, CFG[a][b]]);
+// Historique : B2 (dash rechargé en 0,7 s) est devenue la référence ; B3 (début plus dense) a été écartée au playtest.
+const BASE = Object.values(VARIANTS).flat().map(([a, b]) => [a, b, CFG[a][b]]);
 
 export function setVariant(id) {
   const key = VARIANTS[String(id).toUpperCase()] ? String(id).toUpperCase() : 'A';

@@ -60,10 +60,10 @@ Ne garder un changement que si le ressenti ET les chiffres vont dans le même se
 |---|---|---|---|---|---|---|---|
 | A | `/` | référence | — | — | | | |
 | B1 | `/?v=B1` | `graze.r` 34 → 40 | « Le multiplicateur monte-t-il quand tu le veux ? » | | | | |
-| B2 | `/?v=B2` | `dashCd` 0,85 → 0,7 | « Un dash raté te punit-il trop ? » | | | | |
-| B3 | `/?v=B3` | `spawn.every` 1,3 → 1,0 | « Les 10 premières secondes sont-elles molles ? » | | | | |
+| ~~B2~~ | — | `dashCd` 0,85 → 0,7 | adoptée après le premier playtest (dash jugé trop punitif) | — | | | |
+| ~~B3~~ | — | `spawn.every` 1,3 → 1,0 | écartée : le début était déjà jugé trop chargé (passé à 1,8) | — | | | |
 
-Repère bot : B1 et B2 ne changent pas la survie (52 et 53 s) ; B3 la raccourcit à 40 s.
+Seule B1 reste à tester.
 
 ## 5. Ressenti (1 = non, 5 = oui)
 | | note |
@@ -80,5 +80,5 @@ Repère bot : B1 et B2 ne changent pas la survie (52 et 53 s) ; B3 la raccourcit
 - Meilleur moment de la session (ce qui ferait un clip) : ______
 
 ## 7. Décision
-- [ ] B1 retenu   - [ ] B2 retenu   - [ ] B3 retenu   - [ ] rien ne change
+- [ ] B1 retenu   - [ ] rien ne change
 - Prochaine valeur à tester : ______

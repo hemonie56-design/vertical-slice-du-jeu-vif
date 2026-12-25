@@ -133,7 +133,7 @@ function collide(s, dashing) {
   const check = (e) => {
     if (e.spawnT > 0 || e.dead) return false;
     const gap = Math.hypot(e.x - p.x, e.y - p.y) - e.r - P.r;
-    if (gap <= 0) {
+    if (gap <= P.hurtR - P.r) { // contact réel : le cœur du joueur, pas son dessin
       if (s.st.shield > 0) { // le bouclier encaisse : il détruit ce qui a touché et offre 1 s d'invincibilité
         s.st.shield--; p.grace = 1; e.dead = true;
         s.events.push({ type: 'shield', x: p.x, y: p.y, left: s.st.shield });
