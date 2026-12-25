@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : p; });
-const files = [...walk('src'), ...walk('test'), ...walk('scripts'), 'server.mjs'].filter((f) => /\.m?js$/.test(f));
+const files = [...walk('src'), ...walk('test'), ...walk('scripts'), 'server.mjs', 'sw.js'].filter((f) => /\.m?js$/.test(f));
 let bad = 0;
 for (const f of files) {
   try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); }
@@ -23,3 +23,12 @@ if (bad) process.exit(1);
 // Zéro dépendance : package.json ne doit rien déclarer.
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 if (Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length) { console.error('package.json : aucune dépendance autorisée'); process.exit(1); }
+
+// Hors ligne : sw.js doit lister tous les fichiers du jeu, et rien qui n'existe pas.
+const sw = readFileSync('sw.js', 'utf8');
+const listed = [...sw.slice(sw.indexOf('FILES = ['), sw.indexOf('];')).matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((f) => f !== './');
+const needed = [...walk('src'), ...walk('icons').filter((f) => f.endsWith('.png')), 'index.html', 'manifest.webmanifest'].map((f) => f.split('\\').join('/'));
+const missing = needed.filter((f) => !listed.includes(f)), ghost = listed.filter((f) => !needed.includes(f));
+if (missing.length || ghost.length) { console.error('sw.js : fichiers manquants', missing, 'fichiers inexistants', ghost); process.exit(1); }
+JSON.parse(readFileSync('manifest.webmanifest', 'utf8'));
+console.log(`check: hors ligne, ${listed.length} fichiers en cache`);

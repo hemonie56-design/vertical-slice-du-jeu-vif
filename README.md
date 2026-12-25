@@ -8,6 +8,13 @@ npm start
 ```
 Puis ouvrir http://localhost:5173. Node.js suffit : aucune dépendance, aucune étape de build.
 
+## Installer sur téléphone
+Le jeu est une app web installable : une fois ouvert depuis une adresse en https, il s'ajoute à l'écran d'accueil et se joue hors ligne.
+- Android (Chrome) : bouton « INSTALLER SUR CET APPAREIL » sur l'écran titre, ou menu ⋮ puis « Installer l'application ».
+- iPhone / iPad (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».
+
+`sw.js` gère le hors ligne ; `npm test` vérifie que sa liste couvre tous les fichiers du jeu.
+
 ## Commandes
 - Souris ou doigt : bouger
 - Clic, espace ou tap : dash (tue ce qu'il traverse)

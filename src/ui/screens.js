@@ -76,7 +76,9 @@ export function drawTitle(ctx, t, save, ui) {
   ctx.globalAlpha = 1;
   button(ctx, 'shop', 'ATELIER', W / 2 - 170, 410, 162, 46, { color: PAL.cyan });
   button(ctx, 'pass', `PASS  ·  ${passTier(save.meta)}/${PASS.tiers.length}`, W / 2 + 8, 410, 162, 46, { color: PAL.cyan });
-  txt(ctx, ui.touch ? (ui.relative ? 'glisse n\'importe où = pousser la visée   ·   tap = dash' : 'glisse = bouger   ·   touche = dash') : 'souris = bouger   ·   clic / espace = dash   ·   M = son', W / 2, 486, 13, GREY, 'center', 600);
+  if (ui.install === 'prompt') button(ctx, 'install', 'INSTALLER SUR CET APPAREIL', W / 2 - 170, 468, 340, 34, { color: PAL.white, size: 13 });
+  else if (ui.install === 'ios') txt(ctx, 'pour installer : bouton Partager, puis « Sur l\'écran d\'accueil »', W / 2, 486, 13, PAL.white, 'center', 600);
+  else txt(ctx, ui.touch ? (ui.relative ? 'glisse n\'importe où = pousser la visée   ·   tap = dash' : 'glisse = bouger   ·   touche = dash') : 'souris = bouger   ·   clic / espace = dash   ·   M = son', W / 2, 486, 13, GREY, 'center', 600);
   if (save.runs > 0) txt(ctx, `record ${save.best}   ·   ${save.runs} runs`, W / 2, 510, 13, GREY, 'center', 600);
 }
 

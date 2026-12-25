@@ -10,8 +10,10 @@ import { audioUnlock, audioToggle, audioMuted, sfxEvent } from './audio/sfx.js';
 import { createInput } from './platform/input.js';
 import { loadSave, recordRun, logMarkdown, daily, claimDailyBonus, buy, setSkin } from './platform/storage.js';
 import { setVariant } from './platform/variants.js';
+import { initInstall, installState, promptInstall } from './platform/install.js';
 
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+initInstall();
 const RETRY_LOCK = 0.4;   // évite de relancer par le clic (ou le tap) de panique donné à la mort
 const RESUME = 0.5;       // pause après un choix de carte, le temps de reprendre la main
 const query = new URLSearchParams(location.search);
@@ -58,6 +60,7 @@ input.onAction = (pos) => {
   if (app.state === 'title') {
     if (id === 'daily') { if (claimDailyBonus()) sfxEvent({ type: 'reward' }); }
     else if (id === 'shop' || id === 'pass') open(id);
+    else if (id === 'install') promptInstall();
     else if (id === 'play' || pos === null) startRun();
   } else if (app.state === 'shop' || app.state === 'pass') {
     if (id === 'back') app.state = app.from;
@@ -106,7 +109,7 @@ function frame(now) {
   }
   const save = loadSave();
   const ui = { touch: input.touch, relative: input.relative, muted: audioMuted(), variant, portrait: canvas.clientHeight > canvas.clientWidth,
-    by: app.by, copied: app.copied, resume: app.resume, meta: save.meta, daily: daily() };
+    by: app.by, copied: app.copied, resume: app.resume, meta: save.meta, daily: daily(), install: installState() };
   drawWorld(ctx, view, sim, fx, app.state === 'run' && !sim.choice ? { x: input.ax, y: input.ay } : null, SKINS[save.meta.skin]);
   beginUi();
   if (app.state === 'run') { drawHud(ctx, sim, app.best, ui); if (sim.choice) drawChoice(ctx, sim, ui); }
