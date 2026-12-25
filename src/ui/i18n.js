@@ -101,6 +101,10 @@ export const T = {
   'ARÈNE': ['ARENA', 'ARENA'], 'ESSAIM': ['SWARM', 'ENJAMBRE'], 'MITRAILLE': ['BARRAGE', 'METRALLA'], 'RUÉE': ['STAMPEDE', 'ESTAMPIDA'],
    
    
+  // manette à l'écran et reprise
+  'MANETTE À L\'ÉCRAN': ['ON-SCREEN CONTROLS', 'MANDO EN PANTALLA'], 'Joystick à gauche, dash à droite': ['Stick on the left, dash on the right', 'Joystick a la izquierda, dash a la derecha'],
+  'POSE TON DOIGT POUR REPRENDRE': ['TOUCH THE SCREEN TO CONTINUE', 'PON EL DEDO PARA CONTINUAR'], 'POUSSE LE JOYSTICK POUR REPRENDRE': ['PUSH THE STICK TO CONTINUE', 'MUEVE EL JOYSTICK PARA CONTINUAR'],
+  'Pousse le joystick : va dans le cercle': ['Push the stick: go to the circle', 'Mueve el joystick: ve al círculo'], 'Va vers les ennemis, puis touche DASH': ['Move toward the enemies, then tap DASH', 'Ve hacia los enemigos y toca DASH'],
   // difficultés, défi, tutoriel, boss, réglages, succès, traînées
   'DÉCOUVERTE': ['EASY', 'FÁCIL'],
   'NORMAL': ['NORMAL', 'NORMAL'],

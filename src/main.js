@@ -10,7 +10,7 @@ import { fitView, drawWorld } from './render/renderer.js';
 import { setLang, nextLang } from './ui/i18n.js';
 import { createRec, recStep, recPick, recData, REROLL } from './engine/replay.js';
 import { board, boardEnabled, loadBoard, submitRun } from './platform/leaderboard.js';
-import { beginUi, hit, drawHud, drawChoice, drawTitle, drawShop, drawPass, drawBoard, drawOver, drawTuto, drawPause, drawSettings, drawAch } from './ui/screens.js';
+import { beginUi, hit, drawHud, drawChoice, drawTitle, drawShop, drawPass, drawBoard, drawOver, drawTuto, drawPad, drawGrip, drawPause, drawSettings, drawAch } from './ui/screens.js';
 import { audioUnlock, audioToggle, audioMuted, sfxEvent } from './audio/sfx.js';
 import { createInput } from './platform/input.js';
 import { loadSave, recordRun, logMarkdown, daily, claimDailyBonus, buy, setSkin, claimPass, missions, purchaseSkin, setLevel, setDiff, pickTrail, challenge, levelBest } from './platform/storage.js';
@@ -27,7 +27,7 @@ let view = fitView(canvas);
 const input = createInput(canvas, () => view, query.get('touch') === 'rel');
 const variant = setVariant(query.get('v') || 'A');
 const CHOICE_LOCK = 0.4;  // même raison, quand les cartes apparaissent en pleine action
-const app = { state: 'title', from: 'title', mode: '', defi: '', variant, sim: createSim(1), fx: createFx(opts), result: null, by: '', paused: false, quitAsk: false, choiceT: 0, tutoT: 0, lockHint: 0, tab: 'perm', boardDiff: 'nor', skinFocus: '', rec: createRec(), rank: null, runInfo: null, overT: 0, resume: 0, acc: 0, best: 0 };
+const app = { state: 'title', from: 'title', mode: '', defi: '', variant, sim: createSim(1), fx: createFx(opts), result: null, by: '', paused: false, quitAsk: false, choiceT: 0, tutoT: 0, lockHint: 0, tab: 'perm', boardDiff: 'nor', skinFocus: '', rec: createRec(), rank: null, runInfo: null, overT: 0, resume: 0, grip: false, acc: 0, best: 0 };
 
 const canvasCursor = () => { const c = app.state === 'run' && !app.paused && !app.sim.choice ? 'none' : 'default'; if (canvas.style.cursor !== c) canvas.style.cursor = c; };
 const firstTime = () => loadSave().runs === 0 && !opts.tuto;
@@ -42,7 +42,7 @@ function startRun(mode = app.mode) {
   app.runInfo = { level: lv, diff: df, defi: app.defi, seed, perm: defi ? {} : { ...meta.perm }, skin: defi ? 'cyan' : meta.skin };
   app.fx = createFx(opts); app.acc = 0; app.resume = 0; app.by = ''; app.paused = false; app.quitAsk = false; app.choiceT = 0; app.tutoT = 0;
   app.best = defi ? (meta.challenge.day === defi.day ? meta.challenge.best : 0) : levelBest(); app.state = 'run';
-  input.consumeDash(); // le clic qui lance la partie ne doit pas dasher
+  input.pad = opts.stick; input.regrip(app.sim.player); app.grip = false; // le clic qui lance la partie ne doit ni dasher ni déplacer le vaisseau
 }
 function endTuto() {
   const fresh = loadSave().runs === 0;
@@ -54,10 +54,13 @@ function endRun() {
   app.overT = 0; app.state = 'over';
   if (boardEnabled() && variant === 'A' && app.sim.df.id !== 'dec') { const sim = app.sim; submitRun({ ...app.runInfo, run: recData(app.rec) }).then((me) => { if (app.sim === sim) app.rank = me; }); }
 }
+// Reprise après une carte ou une pause : au doigt, le jeu attend que le joueur ait reposé son pouce.
+function takeBack() { input.pad = opts.stick; input.regrip(app.sim.player); app.grip = input.touch; app.resume = RESUME; }
 function pick(i) {
   if (app.choiceT < CHOICE_LOCK || !choose(app.sim, i)) return;
   recPick(app.rec, i);
-  drain(); app.resume = RESUME; app.quitAsk = false; input.consumeDash();
+  drain(); app.quitAsk = false; input.consumeDash();
+  if (!app.sim.choice) takeBack();
 }
 function pause() { if (app.state === 'run' && !app.sim.choice && !app.sim.tuto) { app.paused = true; app.quitAsk = false; } input.consumeDash(); }
 function quit() { if (app.quitAsk) { app.state = 'title'; app.mode = ''; app.paused = false; } else app.quitAsk = true; sfxEvent({ type: 'ui' }); } // l'abandon demande deux touches ; la partie n'est pas comptée
@@ -91,7 +94,7 @@ input.onAction = (pos) => {
   const id = hit(pos), [kind, arg] = id ? [id.split(':')[0], id.slice(id.indexOf(':') + 1)] : ['', ''];
   if (app.state === 'run') {
     if (app.sim.tuto) { if (id === 'skip') { input.consumeDash(); endTuto(); } return; }
-    if (app.paused) { input.consumeDash(); if (id === 'quit') quit(); else if (id === 'resume' || pos === null) { app.paused = false; app.resume = RESUME; } return; }
+    if (app.paused) { input.consumeDash(); if (id === 'quit') quit(); else if (id === 'stick') { setOpt('stick', !opts.stick); sfxEvent({ type: 'ui' }); } else if (id === 'resume' || pos === null) { app.paused = false; takeBack(); } return; }
     if (!app.sim.choice) { if (id === 'pause') pause(); return; }
     input.consumeDash();
     if (app.choiceT < CHOICE_LOCK) return; // on martelait le dash quand les cartes sont apparues
@@ -128,7 +131,7 @@ input.onKey = (code) => {
   if (code === 'Escape' || code === 'KeyP') {
     if (MENUS.includes(app.state)) app.state = app.from;
     else if (app.state === 'over') { app.state = 'title'; app.mode = ''; }
-    else if (app.state === 'run' && app.paused) { app.paused = false; app.resume = RESUME; }
+    else if (app.state === 'run' && app.paused) { app.paused = false; takeBack(); }
     else pause();
   }
   if (app.state === 'run' && app.sim.choice && /^(Digit|Numpad)[1-4]$/.test(code)) { pick(Number(code.slice(-1)) - 1); return; }
@@ -147,12 +150,13 @@ function frame(now) {
   app.lockHint = Math.max(0, app.lockHint - real); app.choiceT = sim.choice ? app.choiceT + real : 0;
   if (app.state === 'run' && !app.paused) {
     if (fx.hitstop > 0) fx.hitstop -= real;
+    else if (app.grip) { input.consumeDash(); if (input.gripped) app.grip = false; }
     else if (app.resume > 0) { app.resume -= real; input.consumeDash(); } // un doigt reposé pendant « PRÊT » ne doit pas dasher
     else if (!sim.choice) {
       app.acc += real * fxTimeScale(fx);
       while (app.acc >= CFG.DT && !sim.over && !sim.choice && fx.hitstop <= 0) {
         if (input.relative && input.touch && input.buf > 0 && sim.player.dashCd <= 0 && sim.player.dashT <= 0) input.leadDash(sim.player, sim.st.dashDist);
-        step(sim, recStep(app.rec, input.sample()), CFG.DT);
+        step(sim, recStep(app.rec, input.sample(sim.player)), CFG.DT);
         app.acc -= CFG.DT;
         fxTrail(fx, sim.player);
         drain();
@@ -168,11 +172,12 @@ function frame(now) {
   }
   const save = loadSave();
   const ui = { touch: input.touch || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches), muted: audioMuted(), portrait: canvas.clientHeight > canvas.clientWidth, now: now / 1000,
-    by: app.by, resume: app.resume, meta: save.meta, daily: daily(), missions: missions(), challenge: challenge(), defi: app.defi, first: firstTime(), lockHint: app.lockHint > 0, opts, canVibrate: canVibrate(),
+    by: app.by, resume: app.resume, grip: app.grip, pad: opts.stick && (input.touch || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches)) ? input : null, meta: save.meta, daily: daily(), missions: missions(), challenge: challenge(), defi: app.defi, first: firstTime(), lockHint: app.lockHint > 0, opts, canVibrate: canVibrate(),
     choiceReady: app.choiceT >= CHOICE_LOCK, quitAsk: app.quitAsk, tab: app.tab, skinFocus: app.skinFocus, board: boardEnabled(), boardDiff: app.boardDiff, rank: app.rank, install: installState(), art: art.complete && art.naturalWidth ? art : null };
-  drawWorld(ctx, view, sim, fx, app.state === 'run' && !sim.choice ? { x: input.ax, y: input.ay } : null, SKINS[app.runInfo ? app.runInfo.skin : save.meta.skin], save.meta.trail);
+  drawWorld(ctx, view, sim, fx, app.state === 'run' && !sim.choice && !app.paused && !ui.pad ? { x: input.ax, y: input.ay } : null, SKINS[app.runInfo ? app.runInfo.skin : save.meta.skin], save.meta.trail);
   canvasCursor(); beginUi();
   if (app.state === 'run') {
+    if (!sim.choice && !app.paused) { if (ui.pad) drawPad(ctx, sim, input); if (app.grip) drawGrip(ctx, sim, ui); }
     if (sim.tuto) drawTuto(ctx, sim, ui); else drawHud(ctx, sim, app.best, ui);
     if (sim.choice) drawChoice(ctx, sim, ui); else if (app.paused) { beginUi(); drawPause(ctx, ui); }
   }
@@ -188,4 +193,4 @@ function frame(now) {
 initInstall(() => app.state === 'title');
 requestAnimationFrame(frame);
 
-window.__vif = app; // pour les tests de bout en bout
+app.input = input; window.__vif = app; // pour les tests de bout en bout

@@ -8,6 +8,7 @@ import { PAL, FONT } from '../render/palette.js';
 import { SPRITES } from '../render/sprites.js';
 import { LEVELS, DIFFS, level, diff, levelUnlocked, diffUnlocked, recordKey } from '../engine/levels.js';
 import { TUTO } from '../engine/tuto.js';
+import { PAD } from '../platform/input.js';
 import { tr, getLang, LANG_NAMES } from './i18n.js';
 
 const { W, H } = CFG, MID = W / 2;
@@ -68,19 +69,36 @@ export function drawHud(ctx, sim, best, ui) {
     if (sim.bossN === 1 && b.hp === b.maxHp) txt(ctx, tr('Dashe à travers pour le blesser'), MID, 66, 18, PAL.white);
   } else if (ui.defi) txt(ctx, tr('DÉFI DU JOUR'), MID, 20, 14, PAL.cyan);
   else if (sim.lv.id !== 'arene' || sim.df.id !== 'nor') txt(ctx, `${tr(sim.lv.name)}  ·  ${tr(sim.df.name)}`, MID, 20, 14, GREY);
-  if (ui.resume > 0) txt(ctx, tr('PRÊT'), MID, 120, 30, PAL.yellow, 'center', 900);
+  if (ui.resume > 0 && !ui.grip) txt(ctx, tr('PRÊT'), MID, 120, 30, PAL.yellow, 'center', 900);
+}
+
+// Manette à l'écran : joystick à gauche, DASH à droite (l'anneau se remplit pendant la recharge).
+export function drawPad(ctx, sim, pad) {
+  const p = sim.player, ready = p.dashCd <= 0, on = pad.stickId !== null, ring = (x, y, r, c, a, lw, from = 0, to = Math.PI * 2) => { ctx.globalAlpha = a; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(x, y, r, from, to); ctx.stroke(); };
+  const disc = (x, y, r, c, a) => { ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+  disc(pad.bx, pad.by, PAD.r + 12, PAL.white, 0.06); ring(pad.bx, pad.by, PAD.r + 12, PAL.white, on ? 0.6 : 0.35, 3);
+  disc(pad.bx + pad.kx * PAD.r, pad.by + pad.ky * PAD.r, 28, PAL.cyan, on ? 0.7 : 0.4);
+  disc(PAD.dashX, PAD.dashY, PAD.dashR, PAL.yellow, ready ? 0.22 : 0.05); ring(PAD.dashX, PAD.dashY, PAD.dashR, PAL.yellow, ready ? 0.8 : 0.2, 3);
+  if (!ready) ring(PAD.dashX, PAD.dashY, PAD.dashR, PAL.yellow, 0.8, 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, 1 - p.dashCd / CFG.player.dashCd));
+  ctx.globalAlpha = ready ? 0.9 : 0.4; txt(ctx, 'DASH', PAD.dashX, PAD.dashY, 22, PAL.white, 'center', 900); ctx.globalAlpha = 1;
+}
+// Jeu figé en attendant le pouce : on montre où est le vaisseau.
+export function drawGrip(ctx, sim, ui) {
+  const p = sim.player, r = 34 + Math.sin(ui.now * 6) * 6;
+  ctx.strokeStyle = PAL.yellow; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
+  txt(ctx, ui.pad ? tr('POUSSE LE JOYSTICK POUR REPRENDRE') : tr('POSE TON DOIGT POUR REPRENDRE'), MID, p.y > 200 && p.y < 330 ? 130 : 250, 28, PAL.yellow, 'center', 900, 900);
 }
 
 export function drawTuto(ctx, sim, ui) {
   const u = sim.tuto, y = 84;
   if (u.step === 0) {
     ctx.strokeStyle = PAL.yellow; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(TUTO.target.x, TUTO.target.y, TUTO.target.r + Math.sin(sim.t * 5) * 4, 0, Math.PI * 2); ctx.stroke();
-    txt(ctx, ui.touch ? tr('Glisse ton doigt : va dans le cercle') : tr('Bouge la souris : va dans le cercle'), MID, y, 26, PAL.white);
+    txt(ctx, ui.pad ? tr('Pousse le joystick : va dans le cercle') : ui.touch ? tr('Glisse ton doigt : va dans le cercle') : tr('Bouge la souris : va dans le cercle'), MID, y, 26, PAL.white);
   } else if (u.step === 1) {
     txt(ctx, tr('Laisse passer les balles tout près, sans les toucher'), MID, y, 24, PAL.white, 'center', 800, 900);
     txt(ctx, tr('Frôler fait monter tes points'), MID, y + 30, 18, PAL.cyan);
   } else if (u.step === 2) {
-    txt(ctx, ui.touch ? tr('Vise les ennemis, puis touche avec l\'autre pouce') : tr('Vise les ennemis, puis clique'), MID, y, 26, PAL.white, 'center', 800, 900);
+    txt(ctx, ui.pad ? tr('Va vers les ennemis, puis touche DASH') : ui.touch ? tr('Vise les ennemis, puis touche avec l\'autre pouce') : tr('Vise les ennemis, puis clique'), MID, y, 26, PAL.white, 'center', 800, 900);
     txt(ctx, tr('Le dash tue et te protège'), MID, y + 30, 18, PAL.cyan);
   } else txt(ctx, tr('TU ES PRÊT !'), MID, 200, 54, PAL.yellow, 'center', 900);
   for (let i = 0; i < 3; i++) rect(ctx, MID - 66 + i * 46, 36, 40, 8, i < u.step ? PAL.cyan : PAL.ink);
@@ -89,9 +107,10 @@ export function drawTuto(ctx, sim, ui) {
 
 export function drawPause(ctx, ui) {
   veil(ctx, 0.8);
+  if (ui.touch) button(ctx, 'stick', `${tr('MANETTE À L\'ÉCRAN')} : ${ui.opts.stick ? tr('OUI') : tr('NON')}`, MID - 180, 330, 360, 56, { color: PAL.cyan });
   txt(ctx, 'PAUSE', MID, 150, 54, PAL.white, 'center', 900);
   button(ctx, 'resume', tr('REPRENDRE'), MID - 180, 220, 360, 84, { color: PAL.yellow, solid: true, size: 30 });
-  button(ctx, 'quit', ui.quitAsk ? tr('SÛR ? TOUCHE ENCORE POUR QUITTER') : tr('MENU (abandonner la partie)'), MID - 180, 330, 360, 56, { color: ui.quitAsk ? PAL.red : GREY });
+  button(ctx, 'quit', ui.quitAsk ? tr('SÛR ? TOUCHE ENCORE POUR QUITTER') : tr('MENU (abandonner la partie)'), MID - 180, 330 + (ui.touch ? 72 : 0), 360, 56, { color: ui.quitAsk ? PAL.red : GREY });
 }
 
 // Choix de carte pendant la partie. ui.choiceReady : les touches sont ignorées un court instant, pour ne pas choisir en martelant le dash.
@@ -187,15 +206,16 @@ export function drawSettings(ctx, ui) {
   const rows = [['snd', tr('SON'), yes(!ui.muted), ''], ['shake', tr('SECOUSSES'), yes(o.shake), tr('L\'écran bouge lors des chocs')],
     ['lang', tr('LANGUE'), LANG_NAMES[getLang()], ''], ['flash', tr('FLASHS'), yes(o.flash), tr('Coupe-les si la lumière te gêne')],
     ['contrast', tr('CONTRASTE RENFORCÉ'), yes(o.contrast), tr('Ennemis et balles plus visibles')], ['tuto', tr('REFAIRE LE TUTORIEL'), '▶', '']];
+  if (ui.touch) rows.unshift(['stick', tr('MANETTE À L\'ÉCRAN'), yes(o.stick), tr('Joystick à gauche, dash à droite')]);
   if (ui.canVibrate) rows.push(['vibrate', tr('VIBRATIONS'), yes(o.vibrate), '']);
   if (ui.install === 'prompt') rows.push(['install', tr('INSTALLER SUR CET APPAREIL'), '▶', '']);
   rows.forEach(([id, name, val, sub], i) => {
-    const x = i % 2 ? 488 : 24, y = 84 + Math.floor(i / 2) * 82;
-    rect(ctx, x, y, 448, 72, PANEL); frame(ctx, x, y, 448, 72, PAL.ink);
-    txt(ctx, name, x + 16, y + (sub ? 26 : 36), 18, PAL.white, 'left', 800, 300);
-    if (sub) txt(ctx, sub, x + 16, y + 50, 14, GREY, 'left', 600, 320);
-    txt(ctx, val, x + 432, y + 36, 18, val === tr('NON') ? GREY : PAL.cyan, 'right');
-    zone(`opt:${id}`, x, y, 448, 72);
+    const x = i % 2 ? 488 : 24, y = 74 + Math.floor(i / 2) * 76;
+    rect(ctx, x, y, 448, 68, PANEL); frame(ctx, x, y, 448, 68, PAL.ink);
+    txt(ctx, name, x + 16, y + (sub ? 24 : 34), 18, PAL.white, 'left', 800, 300);
+    if (sub) txt(ctx, sub, x + 16, y + 48, 14, GREY, 'left', 600, 320);
+    txt(ctx, val, x + 432, y + 34, 18, val === tr('NON') ? GREY : PAL.cyan, 'right');
+    zone(`opt:${id}`, x, y, 448, 68);
   });
   if (ui.install === 'ios') txt(ctx, tr('pour installer : bouton Partager, puis « Sur l\'écran d\'accueil »'), MID, 436, 15, PAL.white, 'center', 600, 900);
   button(ctx, 'back', tr('RETOUR'), 360, 468, 240, 54);

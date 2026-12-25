@@ -21,6 +21,7 @@ Avant chaque publication : `npm run stamp`, qui change l'empreinte du cache et d
 ## Commandes
 - Souris ou doigt : bouger
 - Clic, espace ou tap : dash (tue ce qu'il traverse)
+- Sur téléphone, RÉGLAGES (ou PAUSE) puis « MANETTE À L'ÉCRAN » : joystick à gauche, bouton DASH à droite
 - R ou clic : rejouer · Échap ou P : pause · M : son · L (hors partie) : copier le journal des parties
 
 ## Développement
