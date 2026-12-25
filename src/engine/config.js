@@ -1,0 +1,14 @@
+// Toutes les valeurs d'équilibrage. Unités : pixels logiques, secondes.
+export const CFG = {
+  W: 960, H: 540, DT: 1 / 120,
+  player: { r: 9, speed: 560, accel: 16, arrive: 12, dashDist: 210, dashTime: 0.11, dashCd: 0.85, killR: 24, grace: 0.06 },
+  graze: { r: 34, clutch: 7, cd: 0.7, heat: 0.5, clutchHeat: 1, pts: 5, clutchPts: 25 },
+  heat: { max: 7, delay: 1.6, decay: 0.7, perKill: 0 }, // un kill maintient la chauffe, seul le frôlement la monte
+  chainWindow: 0.7, chainMax: 5,
+  spawn: { first: 0.5, every: 1.3, minEvery: 0.35, ramp: 0.012, cap: 40, minDist: 220, telegraph: 0.6,
+    waveEvery: 10, waveBase: 4, waveMax: 8, waveRadius: 230, waveMinDist: 150, waveTelegraph: 0.9 },
+  chaser: { r: 10, pts: 10, speed: 150, speedRamp: 1.2, speedMax: 260, turn: 4 },
+  charger: { r: 12, pts: 30, from: 8, weight: 0.22, aim: 0.8, lock: 0.3, rush: 820, rest: 0.6 },
+  shooter: { r: 12, pts: 20, from: 18, weight: 0.2, speed: 60, keep: 260, every: 2.4, warn: 0.5, spread: 0.22, bullet: 250 },
+  bullet: { r: 5 },
+};

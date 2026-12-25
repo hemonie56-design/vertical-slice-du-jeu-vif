@@ -1,0 +1,73 @@
+// Tout le « juice » : particules, secousses, flash, hitstop, ralenti. Réagit aux événements du moteur,
+// ne modifie jamais la simulation.
+import { PAL } from './palette.js';
+
+export function createFx() {
+  return { parts: [], texts: [], rings: [], ghosts: [], trauma: 0, flash: 0, flashColor: PAL.white, hitstop: 0, slow: 0, pulse: 0, t: 0 };
+}
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function burst(fx, x, y, n, color, speed, life, size = 3) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = rnd(speed * 0.3, speed);
+    fx.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life, max: life, color, size: rnd(size * 0.5, size) });
+  }
+}
+const text = (fx, x, y, str, color, size) => fx.texts.push({ x, y, str, color, size, life: 0.7, max: 0.7 });
+const ring = (fx, x, y, color, to, life = 0.3) => fx.rings.push({ x, y, color, to, life, max: life });
+
+export function fxEvent(fx, ev) {
+  switch (ev.type) {
+    case 'dash':
+      burst(fx, ev.x, ev.y, 6, PAL.cyan, 120, 0.25, 2); fx.trauma = Math.max(fx.trauma, 0.12); break;
+    case 'kill': {
+      const c = Math.min(ev.chain, 5);
+      burst(fx, ev.x, ev.y, 12 + c * 3, PAL.red, 320, 0.45, 4);
+      burst(fx, ev.x, ev.y, 5, PAL.white, 200, 0.25, 3);
+      ring(fx, ev.x, ev.y, PAL.white, 40 + c * 8);
+      text(fx, ev.x, ev.y - 14, (ev.chain > 1 ? `x${ev.chain} ` : '') + `+${ev.pts}`, ev.chain > 1 ? PAL.yellow : PAL.white, 14 + c * 3);
+      fx.hitstop = Math.max(fx.hitstop, Math.min(0.1, 0.04 + (ev.chain - 1) * 0.015));
+      fx.trauma = Math.min(1, fx.trauma + 0.22 + c * 0.05);
+      break;
+    }
+    case 'graze':
+      burst(fx, (ev.x + ev.ex) / 2, (ev.y + ev.ey) / 2, 4, PAL.cyan, 140, 0.25, 2); fx.pulse = 0.15; break;
+    case 'clutch':
+      burst(fx, (ev.x + ev.ex) / 2, (ev.y + ev.ey) / 2, 14, PAL.cyan, 260, 0.4, 3);
+      ring(fx, ev.x, ev.y, PAL.cyan, 70, 0.35);
+      text(fx, ev.x, ev.y - 26, `CLUTCH +${ev.pts}`, PAL.cyan, 18);
+      fx.slow = 0.25; fx.pulse = 0.3; fx.flash = 0.12; fx.flashColor = PAL.cyan; break;
+    case 'multUp': fx.pulse = 0.4; break;
+    case 'wall': burst(fx, ev.x, ev.y, 8, PAL.red, 180, 0.3, 3); fx.trauma = Math.min(1, fx.trauma + 0.15); break;
+    case 'wave': fx.flash = 0.08; fx.flashColor = PAL.red; break;
+    case 'death':
+      burst(fx, ev.x, ev.y, 60, PAL.white, 520, 0.9, 5); burst(fx, ev.x, ev.y, 30, PAL.cyan, 380, 0.7, 4);
+      ring(fx, ev.x, ev.y, PAL.white, 220, 0.5);
+      fx.hitstop = 0.25; fx.trauma = 1; fx.flash = 0.6; fx.flashColor = PAL.white; fx.slow = 0; break;
+  }
+}
+
+// Images rémanentes du dash, échantillonnées à chaque pas de simulation.
+export function fxTrail(fx, p) {
+  if (p.dashT > 0) fx.ghosts.push({ x: p.x, y: p.y, a: Math.atan2(p.dy, p.dx), life: 0.18, max: 0.18 });
+}
+
+export function fxUpdate(fx, dt) {
+  fx.t += dt;
+  fx.trauma = Math.max(0, fx.trauma - dt * 2.6);
+  fx.flash = Math.max(0, fx.flash - dt * 2.2);
+  fx.pulse = Math.max(0, fx.pulse - dt);
+  if (fx.hitstop > 0) return; // tout se fige pendant le hitstop, particules et ralenti compris
+  fx.slow = Math.max(0, fx.slow - dt);
+  for (const p of fx.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 3.5 * dt; p.vy *= 1 - 3.5 * dt; p.life -= dt; }
+  for (const t of fx.texts) { t.y -= 34 * dt; t.life -= dt; }
+  for (const r of fx.rings) r.life -= dt;
+  for (const g of fx.ghosts) g.life -= dt;
+  const alive = (o) => o.life > 0;
+  fx.parts = fx.parts.filter(alive); fx.texts = fx.texts.filter(alive); fx.rings = fx.rings.filter(alive); fx.ghosts = fx.ghosts.filter(alive);
+  if (fx.parts.length > 600) fx.parts.splice(0, fx.parts.length - 600);
+}
+
+export const fxTimeScale = (fx) => (fx.slow > 0 ? 0.3 : 1);
+export const fxShake = (fx) => { const m = fx.trauma * fx.trauma * 14; return [rnd(-m, m), rnd(-m, m)]; };

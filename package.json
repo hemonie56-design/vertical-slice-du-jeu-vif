@@ -1,0 +1,12 @@
+{
+  "name": "vif",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node scripts/check.mjs",
+    "ab": "node scripts/ab.mjs",
+    "test": "node scripts/check.mjs && node --test test/*.test.js"
+  }
+}

@@ -1,0 +1,47 @@
+import { CFG } from './config.js';
+import { addEnemy } from './entities.js';
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+function pickKind(s) {
+  const r = s.rng();
+  const c = s.t >= CFG.charger.from ? CFG.charger.weight : 0;
+  const sh = s.t >= CFG.shooter.from ? CFG.shooter.weight : 0;
+  return r < c ? 'charger' : r < c + sh ? 'shooter' : 'chaser';
+}
+
+function edgePoint(s) {
+  const { W, H } = CFG, m = 20, p = s.player;
+  let x = 0, y = 0;
+  for (let i = 0; i < 8; i++) {
+    const side = Math.floor(s.rng() * 4), u = s.rng();
+    x = side < 2 ? m + u * (W - 2 * m) : side === 2 ? m : W - m;
+    y = side < 2 ? (side === 0 ? m : H - m) : m + u * (H - 2 * m);
+    if (Math.hypot(x - p.x, y - p.y) >= CFG.spawn.minDist) break;
+  }
+  return [x, y];
+}
+
+export function updateSpawner(s, dt) {
+  const S = CFG.spawn;
+  s.spawnT -= dt;
+  if (s.spawnT <= 0) {
+    s.spawnT += Math.max(S.minEvery, S.every - s.t * S.ramp);
+    if (s.enemies.length < S.cap) { const [x, y] = edgePoint(s); addEnemy(s, pickKind(s), x, y); }
+  }
+  s.waveT -= dt;
+  if (s.waveT <= 0) {
+    s.waveT += S.waveEvery;
+    const n = Math.min(S.waveMax, S.waveBase + Math.floor(s.t / 20), S.cap - s.enemies.length);
+    const a0 = s.rng() * Math.PI * 2, p = s.player;
+    let made = 0;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i / n) * Math.PI * 2;
+      const x = clamp(p.x + Math.cos(a) * S.waveRadius, 20, CFG.W - 20), y = clamp(p.y + Math.sin(a) * S.waveRadius, 20, CFG.H - 20);
+      // Près d'un mur l'anneau s'écrase : on n'apparaît jamais collé au joueur.
+      if (Math.hypot(x - p.x, y - p.y) < S.waveMinDist) continue;
+      addEnemy(s, 'chaser', x, y, S.waveTelegraph); made++;
+    }
+    if (made > 0) s.events.push({ type: 'wave', n: made });
+  }
+}
