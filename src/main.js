@@ -27,7 +27,7 @@ let view = fitView(canvas);
 const input = createInput(canvas, () => view, query.get('touch') === 'rel');
 const variant = setVariant(query.get('v') || 'A');
 const CHOICE_LOCK = 0.4;  // même raison, quand les cartes apparaissent en pleine action
-const app = { state: 'title', from: 'title', mode: '', defi: '', variant, sim: createSim(1), fx: createFx(opts), result: null, by: '', paused: false, quitAsk: false, choiceT: 0, tutoT: 0, lockHint: 0, tab: 'perm', boardDiff: 'nor', skinFocus: '', rec: createRec(), rank: null, runInfo: null, overT: 0, resume: 0, grip: false, acc: 0, best: 0 };
+const app = { state: 'title', from: 'title', mode: '', defi: '', variant, sim: createSim(1), fx: createFx(opts), result: null, by: '', paused: false, quitAsk: false, choiceT: 0, tutoT: 0, lockHint: 0, tab: 'perm', boardDiff: 'nor', skinFocus: '', rec: createRec(), rank: null, sent: '', runInfo: null, overT: 0, resume: 0, grip: false, acc: 0, best: 0 };
 
 const canvasCursor = () => { const c = app.state === 'run' && !app.paused && !app.sim.choice ? 'none' : 'default'; if (canvas.style.cursor !== c) canvas.style.cursor = c; };
 const firstTime = () => loadSave().runs === 0 && !opts.tuto;
@@ -52,7 +52,11 @@ function endTuto() {
 function endRun() {
   app.result = recordRun(app.sim, { variant, defi: app.defi, entry: !input.touch ? 'souris' : input.relative ? 'tactile relatif' : 'tactile direct', by: app.by });
   app.overT = 0; app.state = 'over';
-  if (boardEnabled() && variant === 'A' && app.sim.df.id !== 'dec') { const sim = app.sim; submitRun({ ...app.runInfo, run: recData(app.rec) }).then((me) => { if (app.sim === sim) app.rank = me; }); }
+  app.sent = '';
+  if (!boardEnabled() || variant !== 'A') return;
+  if (app.sim.df.id === 'dec') { app.sent = 'dec'; return; }
+  const sim = app.sim; app.sent = 'sending';
+  submitRun({ ...app.runInfo, run: recData(app.rec) }).then(({ state, me }) => { if (app.sim === sim) { app.rank = me; app.sent = state; } }); // le joueur voit toujours ce que devient son score
 }
 // Reprise après une carte ou une pause : au doigt, le jeu attend que le joueur ait reposé son pouce.
 function takeBack() { input.pad = opts.stick; input.regrip(app.sim.player); app.grip = input.touch; app.resume = RESUME; }
@@ -74,7 +78,7 @@ function drain() {
   sim.events.length = 0;
 }
 const open = (screen) => {
-  if (screen === 'board') { app.boardDiff = 'nor'; loadBoard('defi'); }
+  if (screen === 'board') { app.boardDiff = 'nor'; loadBoard(app.state === 'over' && !app.defi && app.sim.df.id !== 'dec' ? recordKey(app.sim.lv.id, app.boardDiff = app.sim.df.id) : 'defi'); } // après une partie : le tableau où elle est classée
   app.skinFocus = loadSave().meta.skin; app.from = app.state === 'over' ? 'over' : 'title'; app.state = screen; sfxEvent({ type: 'ui' });
 };
 function toggle(id) {
@@ -173,7 +177,7 @@ function frame(now) {
   const save = loadSave();
   const ui = { touch: input.touch || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches), muted: audioMuted(), portrait: canvas.clientHeight > canvas.clientWidth, now: now / 1000,
     by: app.by, resume: app.resume, grip: app.grip, pad: opts.stick && (input.touch || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches)) ? input : null, meta: save.meta, daily: daily(), missions: missions(), challenge: challenge(), defi: app.defi, first: firstTime(), lockHint: app.lockHint > 0, opts, canVibrate: canVibrate(),
-    choiceReady: app.choiceT >= CHOICE_LOCK, quitAsk: app.quitAsk, tab: app.tab, skinFocus: app.skinFocus, board: boardEnabled(), boardDiff: app.boardDiff, rank: app.rank, install: installState(), art: art.complete && art.naturalWidth ? art : null };
+    choiceReady: app.choiceT >= CHOICE_LOCK, quitAsk: app.quitAsk, tab: app.tab, skinFocus: app.skinFocus, board: boardEnabled(), boardDiff: app.boardDiff, rank: app.rank, sent: app.sent, install: installState(), art: art.complete && art.naturalWidth ? art : null };
   drawWorld(ctx, view, sim, fx, app.state === 'run' && !sim.choice && !app.paused && !ui.pad ? { x: input.ax, y: input.ay } : null, SKINS[app.runInfo ? app.runInfo.skin : save.meta.skin], save.meta.trail);
   canvasCursor(); beginUi();
   if (app.state === 'run') {

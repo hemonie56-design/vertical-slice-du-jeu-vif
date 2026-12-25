@@ -61,7 +61,12 @@ export const T = {
   'chargement…': ['loading…', 'cargando…'], 'classement indisponible pour le moment': ['ranking unavailable right now', 'ranking no disponible por ahora'],
   'ferme et rouvre le jeu pour le mettre à jour, puis reviens': ['close and reopen the game to update it, then come back', 'cierra y vuelve a abrir el juego para actualizarlo, y regresa'],
   'personne encore : sois le premier': ['nobody yet: be the first', 'nadie todavía: sé el primero'],
-  'toi : {name}  ·  n°{r}  ·  {s}': ['you: {name}  ·  #{r}  ·  {s}', 'tú: {name}  ·  n.º {r}  ·  {s}'], 'pas encore de score ici': ['no score here yet', 'aún sin puntuación aquí'],
+  'toi : {name}  ·  n°{r}  ·  {s}': ['you: {name}  ·  #{r}  ·  {s}', 'tú: {name}  ·  n.º {r}  ·  {s}'], 'aucun score de toi ici (NORMAL ou EXTRÊME)': ['no score of yours here (NORMAL or EXTREME)', 'aún sin puntuación tuya (NORMAL o EXTREMO)'],
+  'envoi au classement mondial…': ['sending to the world leaderboard…', 'enviando a la clasificación mundial…'], '✓ score reçu par le classement mondial': ['✓ score received by the world leaderboard', '✓ puntuación recibida por la clasificación mundial'],
+  'classement : pas de réseau, ton score partira plus tard': ['leaderboard: no network, your score will be sent later', 'clasificación: sin red, tu puntuación se enviará más tarde'],
+  'DÉCOUVERTE ne compte pas au classement mondial : joue en NORMAL': ['EASY does not count for the world leaderboard: play NORMAL', 'FÁCIL no cuenta para la clasificación mundial: juega en NORMAL'],
+  'classement : ferme et rouvre le jeu pour le mettre à jour': ['leaderboard: close and reopen the game to update it', 'clasificación: cierra y abre el juego para actualizarlo'],
+  'classement : cette partie n\'a pas été acceptée': ['leaderboard: this run was not accepted', 'clasificación: esta partida no fue aceptada'],
   'MONDIAL AUJOURD\'HUI : n°{r}  ·  {name}': ['WORLD TODAY: #{r}  ·  {name}', 'MUNDIAL HOY: n.º {r}  ·  {name}'],
   // cartes
   'AURA': ['AURA', 'AURA'], 'Zone de frôlement': ['Graze zone', 'Zona de roce'], 'plus large (+6)': ['wider (+6)', 'más ancha (+6)'],

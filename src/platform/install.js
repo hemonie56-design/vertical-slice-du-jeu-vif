@@ -10,7 +10,10 @@ export function initInstall(canReload = () => false) {
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller; // première installation : rien à recharger
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; const go = () => (canReload() ? location.reload() : setTimeout(go, 1000)); go(); });
-    try { navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {}); } catch { /* page intégrée ou navigateur qui refuse : le jeu marche sans */ }
+    try { navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      // Sur téléphone, l'app reste souvent ouverte des jours : on cherche une mise à jour à chaque retour dedans.
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }, () => {}); } catch { /* page intégrée ou navigateur qui refuse : le jeu marche sans */ }
   }
 }
 

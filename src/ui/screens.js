@@ -341,7 +341,7 @@ export function drawBoard(ctx, board, ui) {
       txt(ctx, r.name, x + 62, y, 15, own ? PAL.cyan : PAL.white, 'left', 700);
       txt(ctx, String(r.score), x + w, y, 15, own ? PAL.cyan : PAL.white, 'right');
     });
-    txt(ctx, mine ? tr('toi : {name}  ·  n°{r}  ·  {s}', { name: me.name, r: mine.rank, s: mine.score }) : tr('pas encore de score ici'), x, 438, 14, mine ? PAL.cyan : GREY, 'left', 600);
+    txt(ctx, mine ? tr('toi : {name}  ·  n°{r}  ·  {s}', { name: me.name, r: mine.rank, s: mine.score }) : tr('aucun score de toi ici (NORMAL ou EXTRÊME)'), x, 438, 14, mine ? PAL.cyan : GREY, 'left', 600);
   });
   button(ctx, 'back', tr('RETOUR'), 360, 468, 240, 54);
 }
@@ -371,8 +371,10 @@ export function drawOver(ctx, t, sim, result, ready, ui) {
   const near = nearest(ui.meta);
   if (!news.length && near) txt(ctx, tr('BIENTÔT : {n}  ·  {d}  ({a}/{b})', { n: tr(near.name), d: tr(near.desc), a: ui.meta.ach[near.id], b: near.target }), MID, 362, 15, PAL.white, 'center', 700, 900);
   for (let i = 0; i < Math.min(2, Math.ceil(news.length / 2)); i++) txt(ctx, news.slice(i * 2, i ? news.length : 2).join('   ·   '), MID, 358 + i * 22, 16, PAL.cyan, 'center', 800, 920);
+  const sent = { sending: tr('envoi au classement mondial…'), ok: tr('✓ score reçu par le classement mondial'), offline: tr('classement : pas de réseau, ton score partira plus tard'), dec: tr('DÉCOUVERTE ne compte pas au classement mondial : joue en NORMAL'), update: tr('classement : ferme et rouvre le jeu pour le mettre à jour'), refused: tr('classement : cette partie n\'a pas été acceptée') }[ui.sent];
+  if (sent) txt(ctx, sent, MID, 403, 15, ui.sent === 'ok' ? PAL.cyan : ui.sent === 'sending' ? GREY : PAL.yellow, 'center', 700, 900);
   if (ready) {
-    ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? tr('TOUCHE POUR REJOUER') : tr('R  OU  CLIC  =  REJOUER'), MID, 420, 28, PAL.yellow); ctx.globalAlpha = 1;
+    ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? tr('TOUCHE POUR REJOUER') : tr('R  OU  CLIC  =  REJOUER'), MID, 432, 28, PAL.yellow); ctx.globalAlpha = 1;
     const nav = [['menu', tr('MENU'), PAL.white], ['shop', tr('ATELIER'), PAL.cyan], ['pass', r.toClaim ? `${tr('PASS')} (${r.toClaim})` : tr('PASS'), r.toClaim ? PAL.yellow : PAL.cyan], ['ach', tr('SUCCÈS'), PAL.cyan]];
     if (ui.board) nav.push(['board', tr('CLASSEMENT'), PAL.cyan]);
     const bw = 168, x0 = MID - (nav.length * bw + (nav.length - 1) * 10) / 2;

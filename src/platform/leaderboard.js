@@ -12,7 +12,10 @@ export const boardEnabled = () => !!API;
 function playerId() {
   try {
     let id = localStorage.getItem('vif.player');
-    if (!id) { id = crypto.randomUUID(); localStorage.setItem('vif.player', id); }
+    if (!id) {
+      id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); // marche aussi sur les vieux iPhone
+      localStorage.setItem('vif.player', id);
+    }
     return id;
   } catch { return null; }
 }
@@ -21,30 +24,55 @@ function playerId() {
 export const board = { level: '', status: '', data: null };
 
 let stale = false; // le serveur a refusé une partie parce que ce jeu n'est plus à jour
+// Renvoie { code, data } ; code 0 = pas de réponse (réseau absent, délai dépassé).
 async function call(path, body) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
   try {
     const res = await fetch(API + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal } : { signal: ctl.signal });
-    if (res.status === 409) return { update: true };
-    return res.ok ? await res.json() : null;
-  } catch { return null; } finally { clearTimeout(timer); }
+    return { code: res.status, data: await res.json().catch(() => null) };
+  } catch { return { code: 0, data: null }; } finally { clearTimeout(timer); }
 }
 
 export async function loadBoard(level) {
   if (!API) return;
   board.level = level; board.status = 'loading'; board.data = null;
-  const p = playerId(), data = await call(`/top?level=${encodeURIComponent(level)}${p ? `&p=${p}` : ''}`);
+  await flush(); // d'abord les parties en attente, pour qu'elles soient dans le tableau
   if (board.level !== level) return; // l'utilisateur a changé d'onglet entre-temps
-  board.status = data && !data.update ? 'ok' : data || stale ? 'update' : 'error'; board.data = data && !data.update ? data : null;
+  const p = playerId(), { code, data } = await call(`/top?level=${encodeURIComponent(level)}${p ? `&p=${p}` : ''}`);
+  if (board.level !== level) return;
+  const ok = code === 200 && data;
+  board.status = ok ? 'ok' : stale ? 'update' : 'error'; board.data = ok ? data : null;
 }
 
-// Envoie une partie terminée. Renvoie la place du joueur { name, all, today } ou null.
-export async function submitRun(run) {
-  const p = playerId();
-  if (!API || !p) return null;
-  const data = await call('/score', { rules: RULES, p, ...run });
-  if (!data) return null;
-  if (data.update) { stale = true; board.status = 'update'; return null; }
-  board.level = data.level; board.status = 'ok'; board.data = data;
-  return data.me;
+// Parties pas encore reçues par le serveur. Elles sont écrites avant l'envoi : sans réseau, ou si l'app est fermée, rien n'est perdu.
+const BOX = 'vif.outbox', KEEP = 5;
+let memory = [];
+const readBox = () => { try { const a = JSON.parse(localStorage.getItem(BOX) || '[]'); return Array.isArray(a) ? a : []; } catch { return memory; } };
+const writeBox = (a) => { memory = a; try { localStorage.setItem(BOX, JSON.stringify(a)); } catch { /* reste en mémoire */ } };
+
+// Envoie ce qui attend, une partie à la fois. Renvoie, par numéro de partie, { state, me }.
+// state : 'ok' | 'offline' (sera renvoyée) | 'update' | 'refused'
+let chain = Promise.resolve({});
+export function flush() { chain = chain.then(send, send); return chain; }
+async function send() {
+  const out = {}, p = playerId();
+  if (!API || !p) return out;
+  for (const item of readBox()) {
+    const { code, data } = await call('/score', { ...item.run, rules: item.rules, p });
+    const later = code === 0 || code === 429 || code >= 500, twice = data && data.error === 'duplicate'; // déjà reçue : la réponse s'était perdue
+    if (code === 409 && item.rules === RULES) stale = true;
+    out[item.id] = { state: later ? 'offline' : code === 200 || twice ? 'ok' : code === 409 ? 'update' : 'refused', me: code === 200 ? data.me : null };
+    if (!later) writeBox(readBox().filter((x) => x.id !== item.id));
+    if (code === 0) break; // pas de réseau : inutile d'essayer les suivantes
+  }
+  return out;
 }
+
+// Partie terminée : mise en attente, puis envoyée. Renvoie { state, me } ; me = { name, all, today }.
+export async function submitRun(run) {
+  if (!API) return { state: '', me: null };
+  const id = `${Date.now()}-${run.seed}`;
+  writeBox([...readBox(), { id, rules: RULES, run }].slice(-KEEP));
+  return (await flush())[id] || { state: 'offline', me: null };
+}
+if (API) { window.addEventListener('online', flush); setTimeout(flush, 2000); }
