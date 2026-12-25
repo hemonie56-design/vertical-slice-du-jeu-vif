@@ -1,4 +1,8 @@
-// Meilleur score, stats et journal des dernières runs, en local. Si le stockage est indisponible, on joue quand même.
+// Sauvegarde locale : record, stats, journal des runs et progression (meta).
+// Si le stockage est indisponible, on joue quand même. Attention : une sauvegarde locale est modifiable
+// par le joueur ; rien de payant ne doit reposer dessus.
+import { normalizeMeta, applyRun, claimDaily, dailyState, buyPerm, selectSkin } from '../engine/meta.js';
+
 const KEY = 'vif.save.v1', LOG_MAX = 20;
 const EMPTY = { best: 0, bestMult: 1, bestChain: 0, runs: 0, kills: 0, playTime: 0, log: [] };
 let mem = null;
@@ -7,18 +11,28 @@ export function loadSave() {
   if (mem) return mem;
   try { mem = { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { mem = { ...EMPTY }; }
   if (!Array.isArray(mem.log)) mem.log = [];
+  mem.meta = normalizeMeta(mem.meta);
   return mem;
 }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* stockage refusé : reste en mémoire */ } }
 
-export function recordRun(sim, meta) {
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function days() { const now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1); return [dayKey(now), dayKey(y)]; }
+export const daily = () => dailyState(loadSave().meta, ...days());
+export function claimDailyBonus() { const r = claimDaily(loadSave().meta, ...days()); if (r) persist(); return r; }
+export function buy(id) { const ok = buyPerm(loadSave().meta, id); if (ok) persist(); return ok; }
+export function setSkin(id) { const ok = selectSkin(loadSave().meta, id); if (ok) persist(); return ok; }
+
+export function recordRun(sim, info) {
   const s = loadSave(), record = sim.score > s.best;
   s.best = Math.max(s.best, sim.score); s.bestMult = Math.max(s.bestMult, sim.maxMult); s.bestChain = Math.max(s.bestChain, sim.bestChain);
   s.runs++; s.kills += sim.kills; s.playTime = Math.round((s.playTime + sim.t) * 10) / 10;
-  s.log.push({ n: s.runs, v: meta.variant, entry: meta.entry, score: sim.score, t: Math.round(sim.t * 10) / 10, mult: sim.maxMult,
-    kills: sim.kills, chain: sim.bestChain, grazes: sim.grazes, clutches: sim.clutches, by: meta.by });
+  s.log.push({ n: s.runs, v: info.variant, entry: info.entry, score: sim.score, t: Math.round(sim.t * 10) / 10, mult: sim.maxMult,
+    kills: sim.kills, chain: sim.bestChain, grazes: sim.grazes, clutches: sim.clutches, by: info.by });
   if (s.log.length > LOG_MAX) s.log.splice(0, s.log.length - LOG_MAX);
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* stockage refusé : la sauvegarde reste en mémoire */ }
-  return { record, best: s.best, n: s.runs };
+  const reward = applyRun(s.meta, sim);
+  persist();
+  return { record, best: s.best, n: s.runs, reward };
 }
 
 // Journal au format du tableau de PLAYTEST.md, prêt à coller.

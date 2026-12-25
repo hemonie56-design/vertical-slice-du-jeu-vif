@@ -11,9 +11,9 @@ function poly(ctx, pts, fill) {
 }
 
 export const SPRITES = {
-  player(ctx, r, ready) {
+  player(ctx, r, ready, color = PAL.cyan) {
     poly(ctx, [r * 1.5, 0, 0, r, -r, 0, 0, -r], ready ? PAL.white : '#8a90b8');
-    ctx.lineWidth = 2; ctx.strokeStyle = PAL.cyan; ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke();
   },
   chaser(ctx, r) { poly(ctx, [r * 1.3, 0, -r, r, -r * 0.4, 0, -r, -r], PAL.red); },
   charger(ctx, r) { poly(ctx, [r * 1.8, 0, 0, r, 0, r * 0.45, -r * 1.4, r * 0.45, -r * 1.4, -r * 0.45, 0, -r * 0.45, 0, -r], PAL.red); },

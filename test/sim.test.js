@@ -4,6 +4,8 @@ import { CFG } from '../src/engine/config.js';
 import { createSim, step } from '../src/engine/sim.js';
 import { addEnemy, addBullet } from '../src/engine/entities.js';
 import { makeRng } from '../src/engine/rng.js';
+import { choose, reroll, rollChoice, UPGRADES } from '../src/engine/upgrades.js';
+import * as M from '../src/engine/meta.js';
 
 const DT = CFG.DT;
 const still = (s) => ({ ax: s.player.x, ay: s.player.y, dash: false });
@@ -14,6 +16,7 @@ function runBot(seed, seconds, onStep) {
   let ax = CFG.W / 2, ay = CFG.H / 2;
   for (let i = 0; i < seconds / DT && !s.over; i++) {
     if (i % 30 === 0) { ax = r() * CFG.W; ay = r() * CFG.H; }
+    if (s.choice) choose(s, Math.floor(r() * s.choice.length));
     step(s, { ax, ay, dash: r() < 0.03 }, DT);
     onStep?.(s);
     s.events.length = 0;
@@ -193,4 +196,87 @@ test('pas de frôlement pendant le dash ni pendant la grâce', () => {
   addBullet(s, p.x + 100, p.y + 20, 0, 0);
   for (let i = 0; i < (CFG.player.dashTime + CFG.player.grace) / DT - 1; i++) step(s, { ax: p.x + 400, ay: p.y, dash: i === 0 }, DT);
   assert.equal(s.grazes, 0);
+});
+
+// ---------- Rogue-lite et progression ----------
+test('une vague propose des cartes distinctes et gèle la simulation jusqu\'au choix', () => {
+  const s = createSim(5); s.spawnT = 999; s.waveT = 0;
+  step(s, still(s), DT);
+  assert.equal(s.choice.length, 3);
+  assert.equal(new Set(s.choice).size, 3);
+  const t = s.t; step(s, still(s), DT); assert.equal(s.t, t, 'gelée');
+  const id = s.choice[1]; assert.equal(choose(s, 1), true);
+  assert.equal(s.taken[id], 1); assert.equal(s.choice, null);
+  step(s, still(s), DT); assert.ok(s.t > t, 'repart');
+  assert.equal(choose(s, 0), false, 'pas de carte sans proposition');
+});
+
+test('aucune carte ne dépasse son maximum, et la relance est comptée', () => {
+  const s = createSim(9, { rerolls: 1, choices: 4 });
+  for (let i = 0; i < 60; i++) { rollChoice(s); if (!s.choice) break; assert.ok(s.choice.length <= 4); choose(s, 0); }
+  for (const u of UPGRADES) assert.equal(s.taken[u.id], u.max, u.id);
+  assert.equal(s.choice, null, 'plus rien à proposer');
+  const r = createSim(9, { rerolls: 1 }); rollChoice(r);
+  assert.equal(reroll(r), true); assert.equal(reroll(r), false); assert.equal(r.rerolls, 0);
+});
+
+test('le bouclier encaisse un coup, puis on meurt au suivant', () => {
+  const s = createSim(1, { shield: 1 }), p = s.player; s.spawnT = s.waveT = 999;
+  addEnemy(s, 'chaser', p.x, p.y, 0);
+  step(s, still(s), DT);
+  assert.deepEqual([s.over, s.st.shield, s.enemies.length], [false, 0, 0]);
+  addEnemy(s, 'chaser', p.x, p.y, 0);
+  for (let i = 0; i < 0.9 / DT; i++) step(s, still(s), DT);
+  assert.equal(s.over, false, 'invincible pendant 1 s');
+  s.enemies.length = 0; addEnemy(s, 'chaser', p.x, p.y, 0);
+  for (let i = 0; i < 0.3 / DT; i++) step(s, still(s), DT);
+  assert.equal(s.over, true);
+});
+
+test('les cartes restent dans des bornes jouables, même toutes cumulées', () => {
+  const s = createSim(1); for (const u of UPGRADES) for (let i = 0; i < u.max; i++) u.apply(s.st);
+  assert.ok(s.st.dashCd > 0.4 && s.st.grazeR <= 60 && s.st.killR <= 50 && s.st.scoreMult <= 3);
+  assert.ok((CFG.charger.rush * s.st.enemySpeed + CFG.player.speed) * DT < CFG.charger.r + CFG.player.r, 'pas de traversée avec PACTE');
+  assert.ok((s.st.dashDist / CFG.player.dashTime) * DT < s.st.killR + CFG.chaser.r);
+});
+
+test('le départ chaud commence au bon multiplicateur', () => {
+  const s = createSim(1, { heat: 2 }); assert.deepEqual([s.mult, s.maxMult], [3, 3]);
+});
+
+test('bonus de connexion : une fois par jour, série sur 7 jours, remise à zéro après un jour manqué', () => {
+  const m = M.newMeta(); const days = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8'];
+  let total = 0;
+  for (let i = 0; i < 8; i++) { const got = M.claimDaily(m, days[i], days[i - 1] ?? 'd0'); assert.equal(got, M.DAILY[i % 7]); total += got; assert.equal(M.claimDaily(m, days[i], days[i - 1] ?? 'd0'), 0, 'pas deux fois le même jour'); }
+  assert.equal(m.shards, total); assert.equal(m.daily.streak, 8);
+  assert.equal(M.claimDaily(m, 'd10', 'd9'), M.DAILY[0], 'jour manqué : retour au jour 1');
+});
+
+test('atelier : on ne paie que si on a assez, et jamais au-delà du niveau max', () => {
+  const m = M.newMeta();
+  assert.equal(M.buyPerm(m, 'garde'), false);
+  m.shards = M.permCost(m, 'garde'); assert.equal(M.buyPerm(m, 'garde'), true); assert.equal(m.shards, 0);
+  assert.equal(M.permCost(m, 'garde'), null);
+  m.shards = 9999; assert.equal(M.buyPerm(m, 'garde'), false, 'niveau max'); assert.equal(m.shards, 9999);
+  assert.equal(M.buyPerm(m, 'inconnu'), false);
+  assert.deepEqual(M.loadoutFrom(m), { heat: 0, shield: 1, rerolls: 0, choices: 3 });
+});
+
+test('pass : les paliers gratuits tombent une seule fois, la voie premium jamais', () => {
+  const m = M.newMeta(), run = { score: 0, maxMult: 1, t: M.PASS.xpPerTier - 5 };
+  const r1 = M.applyRun(m, run); // un palier et 5 XP
+  assert.equal(r1.tier, 1); assert.deepEqual(r1.unlocked, ['+50 éclats']);
+  const before = m.shards; const r2 = M.applyRun(m, { score: 0, maxMult: 1, t: 0 });
+  assert.deepEqual(r2.unlocked, []); assert.equal(m.shards, before + r2.shards);
+  for (let i = 0; i < 30; i++) M.applyRun(m, run);
+  assert.equal(M.passTier(m), 10); assert.equal(m.pass.xp, 10 * M.PASS.xpPerTier, 'XP plafonnée');
+  assert.deepEqual(m.skins.sort(), ['ambre', 'cyan', 'givre', 'rose']);
+  assert.ok(!m.skins.includes('or') && !m.skins.includes('prisme'), 'aucune récompense premium');
+});
+
+test('une sauvegarde trafiquée est ramenée à des valeurs valides', () => {
+  const m = M.normalizeMeta({ shards: -50, perm: { garde: 99, triche: 5 }, premium: true, skin: 'prisme', skins: ['prisme', 'nimporte'], pass: { season: 1, xp: 'beaucoup', claimed: [0, 3, 99] } });
+  assert.equal(m.shards, 0); assert.equal(m.perm.garde, 1); assert.equal(m.perm.triche, undefined);
+  assert.equal(m.premium, false); assert.equal(m.pass.xp, 0); assert.deepEqual(m.pass.claimed, [3]);
+  assert.deepEqual(M.normalizeMeta(null), M.newMeta());
 });

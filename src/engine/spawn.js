@@ -1,5 +1,6 @@
 import { CFG } from './config.js';
 import { addEnemy } from './entities.js';
+import { rollChoice } from './upgrades.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -43,5 +44,6 @@ export function updateSpawner(s, dt) {
       addEnemy(s, 'chaser', x, y, S.waveTelegraph); made++;
     }
     if (made > 0) s.events.push({ type: 'wave', n: made });
+    rollChoice(s); // chaque vague apporte un choix de carte ; la simulation attend la réponse
   }
 }

@@ -1,37 +1,77 @@
-// Assemblage : machine à états (title -> run -> over), boucle à pas fixe, câblage des événements.
+// Assemblage : machine à états (title / shop / pass -> run -> over), boucle à pas fixe, câblage des événements.
 import { CFG } from './engine/config.js';
 import { createSim, step } from './engine/sim.js';
+import { choose, reroll } from './engine/upgrades.js';
+import { loadoutFrom, SKINS } from './engine/meta.js';
 import { createFx, fxEvent, fxTrail, fxUpdate, fxTimeScale } from './render/fx.js';
 import { fitView, drawWorld } from './render/renderer.js';
-import { drawHud, drawTitle, drawOver, inSoundZone } from './ui/screens.js';
+import { beginUi, hit, drawHud, drawChoice, drawTitle, drawShop, drawPass, drawOver, inSoundZone } from './ui/screens.js';
 import { audioUnlock, audioToggle, audioMuted, sfxEvent } from './audio/sfx.js';
 import { createInput } from './platform/input.js';
-import { loadSave, recordRun, logMarkdown } from './platform/storage.js';
+import { loadSave, recordRun, logMarkdown, daily, claimDailyBonus, buy, setSkin } from './platform/storage.js';
 import { setVariant } from './platform/variants.js';
 
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
-const RETRY_LOCK = 0.4; // évite de relancer par le clic (ou le tap) de panique donné à la mort
-let view = fitView(canvas);
+const RETRY_LOCK = 0.4;   // évite de relancer par le clic (ou le tap) de panique donné à la mort
+const RESUME = 0.5;       // pause après un choix de carte, le temps de reprendre la main
 const query = new URLSearchParams(location.search);
+let view = fitView(canvas);
 const input = createInput(canvas, () => view, query.get('touch') === 'rel');
 const variant = setVariant(query.get('v') || 'A');
-const app = { state: 'title', variant, sim: createSim(1), fx: createFx(), result: { record: false, best: 0, n: 0 }, by: '', copied: false, overT: 0, acc: 0, best: loadSave().best };
+const app = { state: 'title', from: 'title', variant, sim: createSim(1), fx: createFx(), result: null, by: '', copied: false, overT: 0, resume: 0, acc: 0, best: loadSave().best };
 
 function startRun() {
-  app.sim = createSim((Math.random() * 2 ** 32) >>> 0);
-  app.fx = createFx(); app.acc = 0; app.by = ''; app.copied = false; app.best = loadSave().best; app.state = 'run';
+  app.sim = createSim((Math.random() * 2 ** 32) >>> 0, loadoutFrom(loadSave().meta));
+  app.fx = createFx(); app.acc = 0; app.resume = 0; app.by = ''; app.copied = false; app.best = loadSave().best; app.state = 'run';
   input.consumeDash(); // le clic qui lance la run ne doit pas dasher
 }
-function endRun() { app.result = recordRun(app.sim, { variant, entry: !input.touch ? 'souris' : input.relative ? 'tactile relatif' : 'tactile direct', by: app.by }); app.overT = 0; app.state = 'over'; }
+function endRun() {
+  app.result = recordRun(app.sim, { variant, entry: !input.touch ? 'souris' : input.relative ? 'tactile relatif' : 'tactile direct', by: app.by });
+  app.overT = 0; app.state = 'over';
+}
+function pick(i) {
+  if (!choose(app.sim, i)) return;
+  drain(); app.resume = RESUME; input.consumeDash();
+}
+function drain() {
+  const { sim, fx } = app;
+  for (const ev of sim.events) {
+    if (ev.type === 'dash') input.consumeDash();
+    if (ev.type === 'death') app.by = ev.by;
+    fxEvent(fx, ev); sfxEvent(ev);
+  }
+  sim.events.length = 0;
+}
+const open = (screen) => { app.from = app.state === 'over' ? 'over' : 'title'; app.state = screen; sfxEvent({ type: 'ui' }); };
 
 input.onGesture = audioUnlock;
 input.onAction = (pos) => {
-  if (app.state !== 'run' && inSoundZone(pos)) { audioToggle(); return; }
-  if (app.state === 'title' || (app.state === 'over' && app.overT > RETRY_LOCK)) startRun();
+  const id = hit(pos);
+  if (app.state === 'run') {
+    if (!app.sim.choice) return;
+    input.consumeDash();
+    if (id && id.startsWith('card')) pick(Number(id.slice(4)));
+    else if (id === 'reroll' && reroll(app.sim)) drain();
+    return;
+  }
+  if (inSoundZone(pos)) { audioToggle(); return; }
+  if (app.state === 'title') {
+    if (id === 'daily') { if (claimDailyBonus()) sfxEvent({ type: 'reward' }); }
+    else if (id === 'shop' || id === 'pass') open(id);
+    else if (id === 'play' || pos === null) startRun();
+  } else if (app.state === 'shop' || app.state === 'pass') {
+    if (id === 'back') app.state = app.from;
+    else if (id && id.startsWith('buy:')) { if (buy(id.slice(4))) sfxEvent({ type: 'reward' }); }
+    else if (id && id.startsWith('skin:')) { if (setSkin(id.slice(5))) sfxEvent({ type: 'ui' }); }
+  } else if (app.state === 'over' && app.overT > RETRY_LOCK) {
+    if (id === 'shop' || id === 'pass') open(id); else startRun();
+  }
 };
 input.onKey = (code) => {
   if (code === 'KeyM') audioToggle();
-  if (code === 'KeyR' && app.state !== 'title') startRun();
+  if (code === 'Escape' && (app.state === 'shop' || app.state === 'pass')) app.state = app.from;
+  if (app.state === 'run' && app.sim.choice && /^(Digit|Numpad)[1-4]$/.test(code)) { pick(Number(code.slice(-1)) - 1); return; }
+  if (code === 'KeyR' && (app.state === 'run' || app.state === 'over')) startRun();
   if (code === 'KeyL' && app.state !== 'run') {
     const md = logMarkdown(); console.log(md);
     navigator.clipboard?.writeText(md).then(() => { app.copied = true; }, () => {});
@@ -46,31 +86,33 @@ function frame(now) {
   fxUpdate(fx, real);
   if (app.state === 'run') {
     if (fx.hitstop > 0) fx.hitstop -= real;
-    else {
+    else if (app.resume > 0) app.resume -= real;
+    else if (!sim.choice) {
       app.acc += real * fxTimeScale(fx);
-      while (app.acc >= CFG.DT && !sim.over && fx.hitstop <= 0) {
-        if (input.relative && input.touch && input.buf > 0 && sim.player.dashCd <= 0 && sim.player.dashT <= 0) input.leadDash(sim.player, CFG.player.dashDist);
+      while (app.acc >= CFG.DT && !sim.over && !sim.choice && fx.hitstop <= 0) {
+        if (input.relative && input.touch && input.buf > 0 && sim.player.dashCd <= 0 && sim.player.dashT <= 0) input.leadDash(sim.player, sim.st.dashDist);
         step(sim, input.sample(), CFG.DT);
         app.acc -= CFG.DT;
         fxTrail(fx, sim.player);
-        for (const ev of sim.events) {
-          if (ev.type === 'dash') input.consumeDash();
-          if (ev.type === 'death') app.by = ev.by;
-          fxEvent(fx, ev); sfxEvent(ev);
-        }
-        sim.events.length = 0;
+        drain();
       }
       input.tick(real); // le tampon de dash ne s'écoule pas pendant le hitstop
+      if (sim.choice) { app.acc = 0; input.consumeDash(); }
       if (sim.over) endRun();
     }
   } else {
     if (fx.hitstop > 0) fx.hitstop -= real;
     app.overT += real;
   }
-  const ui = { touch: input.touch, relative: input.relative, muted: audioMuted(), variant, portrait: canvas.clientHeight > canvas.clientWidth, by: app.by, copied: app.copied };
-  drawWorld(ctx, view, sim, fx, app.state === 'run' ? { x: input.ax, y: input.ay } : null);
-  if (app.state === 'run') drawHud(ctx, sim, app.best, ui);
-  else if (app.state === 'title') drawTitle(ctx, now / 1000, loadSave(), ui);
+  const save = loadSave();
+  const ui = { touch: input.touch, relative: input.relative, muted: audioMuted(), variant, portrait: canvas.clientHeight > canvas.clientWidth,
+    by: app.by, copied: app.copied, resume: app.resume, meta: save.meta, daily: daily() };
+  drawWorld(ctx, view, sim, fx, app.state === 'run' && !sim.choice ? { x: input.ax, y: input.ay } : null, SKINS[save.meta.skin]);
+  beginUi();
+  if (app.state === 'run') { drawHud(ctx, sim, app.best, ui); if (sim.choice) drawChoice(ctx, sim, ui); }
+  else if (app.state === 'title') drawTitle(ctx, now / 1000, save, ui);
+  else if (app.state === 'shop') drawShop(ctx, save, ui);
+  else if (app.state === 'pass') drawPass(ctx, save, ui);
   else if (app.overT > 0.25) drawOver(ctx, now / 1000, sim, app.result, app.overT > RETRY_LOCK, ui);
   requestAnimationFrame(frame);
 }

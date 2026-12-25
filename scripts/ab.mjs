@@ -3,6 +3,7 @@
 import { CFG } from '../src/engine/config.js';
 import { createSim, step } from '../src/engine/sim.js';
 import { setVariant, VARIANTS } from '../src/platform/variants.js';
+import { choose } from '../src/engine/upgrades.js';
 
 const RUNS = 200, REACTION = 12; // 12 pas = 100 ms de temps de réaction
 function play(seed) {
@@ -16,6 +17,7 @@ function play(seed) {
       else if (bd < 140 && p.dashCd <= 0) { ax = best.x + (best.x - p.x); ay = best.y + (best.y - p.y); dash = true; }
       else { const a = Math.atan2(p.y - best.y, p.x - best.x) + 0.9; ax = best.x + Math.cos(a) * 60; ay = best.y + Math.sin(a) * 60; } // tourne autour pour frôler
     }
+    if (s.choice) choose(s, 0);
     step(s, { ax, ay, dash }, CFG.DT); s.events.length = 0;
   }
   return s;

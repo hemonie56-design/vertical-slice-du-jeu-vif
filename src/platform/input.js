@@ -10,10 +10,10 @@ const REL_GAIN = 1.5;           // glissement relatif : 1 px logique de doigt = 
 export function createInput(canvas, getView, relative = false) {
   let lastRaw = null;
   const st = { ax: CFG.W / 2, ay: CFG.H / 2, dx: 1, dy: 0, buf: 0, touch: false, relative, aimId: null, onAction: () => {}, onKey: () => {}, onGesture: () => {} };
-  const toLogical = (e) => {
+  const toLogical = (e, lift = true) => {
     const v = getView(), r = canvas.getBoundingClientRect();
     let y = e.clientY - r.top;
-    if (e.pointerType === 'touch' && !relative) {
+    if (lift && e.pointerType === 'touch' && !relative) {
       // Décalage complet partout, réduit progressivement dans la bande basse pour que le bord reste atteignable.
       const room = (v.oy + CFG.H * v.scale) / v.dpr - y;
       y -= TOUCH_LIFT * Math.max(0, Math.min(1, room / (TOUCH_LIFT * 2)));
@@ -38,7 +38,7 @@ export function createInput(canvas, getView, relative = false) {
     const pos = toLogical(e);
     // Tactile : le premier doigt vise, les suivants ne font que dasher (ils ne déplacent pas la visée).
     if (!st.touch || st.aimId === null) { st.aimId = e.pointerId; lastRaw = pos; if (!st.touch || !relative) aim(pos); }
-    press(pos);
+    press(toLogical(e, false));
   });
   const release = (e) => { if (e.pointerId === st.aimId) { st.aimId = null; lastRaw = null; } st.onGesture(); };
   canvas.addEventListener('pointerup', release);       // sur tactile, c'est le relâchement qui autorise l'audio

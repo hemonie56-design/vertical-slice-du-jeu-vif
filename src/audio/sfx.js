@@ -87,6 +87,12 @@ export function sfxEvent(ev) {
     case 'rush': tone('sawtooth', 160, 520, 0.18, 0.1); break;
     case 'shoot': tone('square', 700, 300, 0.07, 0.08); break;
     case 'wave': tone('sawtooth', 110, 110, 0.25, 0.14); tone('sawtooth', 165, 165, 0.25, 0.1, 0.12); break;
+    case 'shield': tone('triangle', 660, 220, 0.3, 0.25); noise(0.25, 0.4, 3000); break;
+    case 'shock': tone('sine', 180, 60, 0.25, 0.25); break;
+    case 'choice': tone('triangle', 440, 440, 0.1, 0.15); tone('triangle', 660, 660, 0.14, 0.15, 0.09); break;
+    case 'upgrade': tone('square', 523, 523, 0.07, 0.12); tone('square', 784, 784, 0.07, 0.12, 0.06); tone('square', 1047, 1047, 0.12, 0.12, 0.12); break;
+    case 'reward': tone('triangle', 784, 784, 0.08, 0.18); tone('triangle', 1175, 1175, 0.16, 0.18, 0.07); break;
+    case 'ui': tone('sine', 600, 600, 0.04, 0.1); break;
     case 'death': tone('sawtooth', 440, 40, 0.7, 0.3); noise(0.5, 0.5, 400); break;
   }
 }

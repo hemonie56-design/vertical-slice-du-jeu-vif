@@ -7,20 +7,27 @@ import { updateSpawner } from './spawn.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-export function createSim(seed = 1) {
+// loadout : ce que la progression permanente apporte au départ { heat, shield, rerolls, choices }.
+export function createSim(seed = 1, loadout = {}) {
+  const heat = Math.min(CFG.heat.max, loadout.heat || 0);
   return {
     t: 0, seed, rng: makeRng(seed), over: false, nextId: 1,
     player: { x: CFG.W / 2, y: CFG.H / 2, vx: 0, vy: 0, dx: 1, dy: 0, dashT: 0, dashCd: 0, grace: 0 },
+    // Statistiques de la run : copiées de la config, puis modifiées par les cartes (engine/upgrades.js).
+    st: { grazeR: CFG.graze.r, dashCd: CFG.player.dashCd, dashDist: CFG.player.dashDist, killR: CFG.player.killR, heatDelay: CFG.heat.delay,
+      grazeHeat: 1, scoreMult: 1, enemySpeed: 1, shield: loadout.shield || 0, shock: 0, choices: loadout.choices || 3 },
+    taken: {}, choice: null, rerolls: loadout.rerolls || 0,
     enemies: [], bullets: [], events: [],
-    score: 0, heat: 0, heatIdle: 0, mult: 1, maxMult: 1,
+    score: 0, heat, heatIdle: 0, mult: 1 + Math.floor(heat), maxMult: 1 + Math.floor(heat),
     kills: 0, grazes: 0, clutches: 0, chain: 0, chainT: 0, bestChain: 0,
     spawnT: CFG.spawn.first, waveT: CFG.spawn.waveEvery,
   };
 }
 
 // input : { ax, ay } cible de visée en pixels logiques, { dash } demande de dash.
+// La simulation est gelée tant qu'un choix de carte est en attente (s.choice).
 export function step(s, input, dt) {
-  if (s.over) return;
+  if (s.over || s.choice) return;
   s.t += dt;
   const dashing = movePlayer(s, input, dt);
   updateSpawner(s, dt);
@@ -37,15 +44,15 @@ function movePlayer(s, input, dt) {
   const ad = Math.hypot(ax, ay);
   if (ad > 1) { ax /= ad; ay /= ad; if (p.dashT <= 0) { p.dx = ax; p.dy = ay; } }
   if (input.dash && p.dashCd <= 0 && p.dashT <= 0) {
-    p.dashT = P.dashTime; p.dashCd = P.dashCd;
+    p.dashT = P.dashTime; p.dashCd = s.st.dashCd;
     s.events.push({ type: 'dash', x: p.x, y: p.y, dx: p.dx, dy: p.dy });
   }
   const dashing = p.dashT > 0;
   if (dashing) {
-    const v = P.dashDist / P.dashTime;
+    const v = s.st.dashDist / P.dashTime;
     p.vx = p.dx * v; p.vy = p.dy * v;
     p.dashT -= dt;
-    if (p.dashT <= 0) { p.grace = P.grace; p.vx = p.dx * P.speed * 0.4; p.vy = p.dy * P.speed * 0.4; }
+    if (p.dashT <= 0) { p.grace = Math.max(p.grace, P.grace); p.vx = p.dx * P.speed * 0.4; p.vy = p.dy * P.speed * 0.4; }
   } else {
     const tv = Math.min(P.speed, ad * P.arrive), k = 1 - Math.exp(-P.accel * dt);
     p.vx += (ax * tv - p.vx) * k; p.vy += (ay * tv - p.vy) * k;
@@ -60,12 +67,12 @@ function movePlayer(s, input, dt) {
 function updateEnemy(s, e, dt) {
   e.grazeCd -= dt;
   if (e.spawnT > 0) { e.spawnT -= dt; return; }
-  const p = s.player;
+  const p = s.player, fast = s.st.enemySpeed;
   let tx = p.x - e.x, ty = p.y - e.y;
   const d = Math.hypot(tx, ty) || 1;
   tx /= d; ty /= d;
   if (e.kind === 'chaser') {
-    const C = CFG.chaser, sp = Math.min(C.speedMax, C.speed + s.t * C.speedRamp), k = 1 - Math.exp(-C.turn * dt);
+    const C = CFG.chaser, sp = Math.min(C.speedMax, C.speed + s.t * C.speedRamp) * fast, k = 1 - Math.exp(-C.turn * dt);
     e.vx += (tx * sp - e.vx) * k; e.vy += (ty * sp - e.vy) * k;
     e.dx = tx; e.dy = ty;
   } else if (e.kind === 'charger') {
@@ -74,7 +81,7 @@ function updateEnemy(s, e, dt) {
     if (e.state === 'aim') {
       e.vx = e.vy = 0;
       if (e.stT > C.lock) { e.dx = tx; e.dy = ty; }
-      if (e.stT <= 0) { e.state = 'rush'; e.vx = e.dx * C.rush; e.vy = e.dy * C.rush; s.events.push({ type: 'rush', x: e.x, y: e.y }); }
+      if (e.stT <= 0) { e.state = 'rush'; e.vx = e.dx * C.rush * fast; e.vy = e.dy * C.rush * fast; s.events.push({ type: 'rush', x: e.x, y: e.y }); }
     } else if (e.state === 'rush') {
       const nx = e.x + e.vx * dt, ny = e.y + e.vy * dt;
       if (nx < e.r || nx > CFG.W - e.r || ny < e.r || ny > CFG.H - e.r) { e.state = 'rest'; e.stT = C.rest; e.vx = e.vy = 0; s.events.push({ type: 'wall', x: e.x, y: e.y }); }
@@ -86,8 +93,8 @@ function updateEnemy(s, e, dt) {
     e.fireT -= dt;
     if (e.fireT <= 0) {
       e.fireT = C.every;
-      const a = Math.atan2(ty, tx);
-      for (const o of [-C.spread, 0, C.spread]) addBullet(s, e.x, e.y, Math.cos(a + o) * C.bullet, Math.sin(a + o) * C.bullet);
+      const a = Math.atan2(ty, tx), v = C.bullet * fast;
+      for (const o of [-C.spread, 0, C.spread]) addBullet(s, e.x, e.y, Math.cos(a + o) * v, Math.sin(a + o) * v);
       s.events.push({ type: 'shoot', x: e.x, y: e.y });
     }
   }
@@ -99,48 +106,67 @@ function addHeat(s, v) {
   s.heat = Math.min(CFG.heat.max, s.heat + v);
   s.heatIdle = 0;
 }
+const points = (s, base) => Math.round(base * s.st.scoreMult);
+
+function kill(s, e, chained) {
+  e.dead = true;
+  if (chained) { s.chain = s.chainT > 0 ? s.chain + 1 : 1; s.chainT = CFG.chainWindow; s.bestChain = Math.max(s.bestChain, s.chain); }
+  const pts = points(s, CFG[e.kind].pts * s.mult * (chained ? Math.min(s.chain, CFG.chainMax) : 1));
+  s.score += pts; s.kills++;
+  addHeat(s, CFG.heat.perKill);
+  s.events.push({ type: 'kill', x: e.x, y: e.y, kind: e.kind, pts, chain: chained ? s.chain : 1, mult: s.mult });
+}
 
 function collide(s, dashing) {
   const p = s.player, P = CFG.player, G = CFG.graze;
   if (dashing) {
     let killed = false;
     for (const e of s.enemies) {
-      if (e.spawnT > 0 || Math.hypot(e.x - p.x, e.y - p.y) > P.killR + e.r) continue;
-      e.dead = killed = true;
-      s.chain = s.chainT > 0 ? s.chain + 1 : 1;
-      s.chainT = CFG.chainWindow;
-      s.bestChain = Math.max(s.bestChain, s.chain);
-      const pts = CFG[e.kind].pts * s.mult * Math.min(s.chain, CFG.chainMax);
-      s.score += pts; s.kills++;
-      addHeat(s, CFG.heat.perKill);
-      s.events.push({ type: 'kill', x: e.x, y: e.y, kind: e.kind, pts, chain: s.chain, mult: s.mult });
+      if (e.spawnT > 0 || Math.hypot(e.x - p.x, e.y - p.y) > s.st.killR + e.r) continue;
+      kill(s, e, true); killed = true;
     }
     if (killed) { p.dashCd = 0; s.enemies = s.enemies.filter((e) => !e.dead); }
     return;
   }
   if (p.grace > 0) return;
+  let shock = false;
   const check = (e) => {
-    if (e.spawnT > 0) return false;
+    if (e.spawnT > 0 || e.dead) return false;
     const gap = Math.hypot(e.x - p.x, e.y - p.y) - e.r - P.r;
-    if (gap <= 0) { s.over = true; s.events.push({ type: 'death', x: p.x, y: p.y, by: e.kind }); return true; }
-    if (gap < G.r && e.grazeCd <= 0) {
+    if (gap <= 0) {
+      if (s.st.shield > 0) { // le bouclier encaisse : il détruit ce qui a touché et offre 1 s d'invincibilité
+        s.st.shield--; p.grace = 1; e.dead = true;
+        s.events.push({ type: 'shield', x: p.x, y: p.y, left: s.st.shield });
+        return true;
+      }
+      s.over = true; s.events.push({ type: 'death', x: p.x, y: p.y, by: e.kind }); return true;
+    }
+    if (gap < s.st.grazeR && e.grazeCd <= 0) {
       const clutch = gap < G.clutch;
       e.grazeCd = G.cd;
-      const pts = (clutch ? G.clutchPts : G.pts) * s.mult;
+      const pts = points(s, (clutch ? G.clutchPts : G.pts) * s.mult);
       s.score += pts; s.grazes++; if (clutch) s.clutches++;
-      addHeat(s, clutch ? G.clutchHeat : G.heat);
+      addHeat(s, (clutch ? G.clutchHeat : G.heat) * s.st.grazeHeat);
       s.events.push({ type: clutch ? 'clutch' : 'graze', x: p.x, y: p.y, ex: e.x, ey: e.y, pts });
+      if (clutch && s.st.shock > 0) shock = true;
     }
     return false;
   };
-  for (const e of s.enemies) if (check(e)) return;
-  for (const b of s.bullets) if (check(b)) return;
+  let stop = false;
+  for (const e of s.enemies) if (check(e)) { stop = true; break; }
+  if (!stop) for (const b of s.bullets) if (check(b)) break;
+  if (shock && !s.over) { // carte ONDE : le clutch tue autour du joueur (sans compter dans la chaîne)
+    s.events.push({ type: 'shock', x: p.x, y: p.y, r: s.st.shock });
+    for (const e of s.enemies) if (!e.dead && e.spawnT <= 0 && Math.hypot(e.x - p.x, e.y - p.y) <= s.st.shock + e.r) kill(s, e, false);
+  }
+  s.enemies = s.enemies.filter((e) => !e.dead);
+  s.bullets = s.bullets.filter((b) => !b.dead);
 }
 
 function updateHeat(s, dt) {
   s.chainT -= dt;
   s.heatIdle += dt;
-  if (s.heatIdle > CFG.heat.delay) s.heat = Math.max(0, s.heat - CFG.heat.decay * dt);
+  if (s.heatIdle > s.st.heatDelay) s.heat = Math.max(0, s.heat - CFG.heat.decay * dt);
   const m = 1 + Math.floor(s.heat);
   if (m !== s.mult) { s.events.push({ type: m > s.mult ? 'multUp' : 'multDown', mult: m }); s.mult = m; }
   s.maxMult = Math.max(s.maxMult, m);

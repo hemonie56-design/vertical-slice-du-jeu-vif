@@ -1,51 +1,152 @@
 // Écrans et HUD. Ne lit que des valeurs déjà calculées ; aucune règle de jeu ici.
+// Chaque écran déclare ses boutons en les dessinant ; hit(pos) dit lequel est sous le pointeur.
 import { CFG } from '../engine/config.js';
+import { upgrade } from '../engine/upgrades.js';
+import { PERMS, PASS, SKINS, permLevel, permCost, passTier } from '../engine/meta.js';
 import { PAL, FONT } from '../render/palette.js';
 
 const { W, H } = CFG;
-const GREY = '#8a90b8';
+const GREY = '#8a90b8', PANEL = '#141833';
 const KILLER = { chaser: 'un chasseur', charger: 'un chargeur', shooter: 'un tireur', bullet: 'une balle' };
-export const SOUND_ZONE = { x: W - 130, y: 0, w: 130, h: 50 }; // zone tactile du bouton son (hors run)
+export const SOUND_ZONE = { x: W - 130, y: 0, w: 130, h: 50 };
 export const inSoundZone = (p) => !!p && p.x >= SOUND_ZONE.x && p.y <= SOUND_ZONE.h;
+
+const buttons = [];
+export const beginUi = () => { buttons.length = 0; };
+export function hit(p) {
+  if (!p) return null;
+  for (let i = buttons.length - 1; i >= 0; i--) { const b = buttons[i]; if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) return b.id; }
+  return null;
+}
 
 function txt(ctx, s, x, y, size, color, align = 'center', weight = 800) {
   ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillStyle = color; ctx.fillText(s, x, y);
 }
+function button(ctx, id, label, x, y, w, h, { color = PAL.white, fill = PANEL, size = 16, enabled = true } = {}) {
+  ctx.fillStyle = fill; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = enabled ? color : PAL.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  txt(ctx, label, x + w / 2, y + h / 2 + 1, size, enabled ? color : GREY);
+  if (enabled) buttons.push({ id, x, y, w, h });
+}
 const blink = (t) => 0.8 + 0.2 * Math.sin(t * 6);
+const veil = (ctx, a) => { ctx.fillStyle = `rgba(11,13,26,${a})`; ctx.fillRect(0, 0, W, H); };
 function corner(ctx, ui) {
   txt(ctx, ui.muted ? 'SON : NON' : 'SON : OUI', W - 20, 24, 14, ui.muted ? PAL.red : GREY, 'right');
   const tag = [ui.variant !== 'A' ? `VARIANTE ${ui.variant}` : '', ui.relative ? 'TACTILE RELATIF' : ''].filter(Boolean).join('  ·  ');
-  if (tag) txt(ctx, tag, 20, 24, 14, PAL.yellow, 'left');
+  if (tag) txt(ctx, tag, 20, 50, 12, PAL.yellow, 'left');
 }
+const wallet = (ctx, meta) => txt(ctx, `◆ ${meta.shards}`, 20, 24, 18, PAL.yellow, 'left');
+const rewardLabel = (r) => (r.shards ? `◆${r.shards}` : r.skin.toUpperCase());
 
 export function drawHud(ctx, sim, best, ui) {
   txt(ctx, String(sim.score), 20, 28, 30, PAL.white, 'left', 900);
+  const cards = Object.entries(sim.taken).map(([id, n]) => upgrade(id).name + (n > 1 ? `×${n}` : '')).join('  ');
+  if (cards) txt(ctx, cards, 20, 54, 11, GREY, 'left', 600);
   txt(ctx, `RECORD ${Math.max(best, sim.score)}`, W - 20, 24, 14, sim.score > best && best > 0 ? PAL.yellow : GREY, 'right');
   txt(ctx, `${sim.t.toFixed(1)}s${ui.muted ? '  ·  SON : NON' : ''}`, W - 20, 44, 14, GREY, 'right');
-  // Consigne en haut : en bas elle serait sous le pouce.
-  if (sim.t < 6) { ctx.globalAlpha = Math.min(1, 6 - sim.t); txt(ctx, ui.touch ? 'FRÔLE LE ROUGE  ·  TOUCHE = DASH QUI TUE' : 'FRÔLE LE ROUGE  ·  CLIC = DASH QUI TUE', W / 2, 70, 15, PAL.white); ctx.globalAlpha = 1; }
+  if (sim.t < 6) { ctx.globalAlpha = Math.min(1, 6 - sim.t); txt(ctx, ui.touch ? 'FRÔLE LE ROUGE  ·  TOUCHE = DASH QUI TUE' : 'FRÔLE LE ROUGE  ·  CLIC = DASH QUI TUE', W / 2, 78, 15, PAL.white); ctx.globalAlpha = 1; }
+  if (ui.resume > 0) txt(ctx, 'PRÊT', W / 2, 120, 30, PAL.yellow, 'center', 900);
+}
+
+// Choix de carte pendant la run.
+export function drawChoice(ctx, sim, ui) {
+  veil(ctx, 0.8);
+  txt(ctx, 'VAGUE EN APPROCHE  ·  CHOISIS UNE CARTE', W / 2, 90, 20, PAL.yellow);
+  const n = sim.choice.length, cw = 190, gap = 20, x0 = W / 2 - (n * cw + (n - 1) * gap) / 2;
+  sim.choice.forEach((id, i) => {
+    const u = upgrade(id), x = x0 + i * (cw + gap), y = 140, lvl = sim.taken[id] || 0;
+    button(ctx, `card${i}`, '', x, y, cw, 230, { color: id === 'pacte' ? PAL.red : PAL.cyan });
+    txt(ctx, u.name, x + cw / 2, y + 44, 22, id === 'pacte' ? PAL.red : PAL.cyan, 'center', 900);
+    u.desc.forEach((l, k) => txt(ctx, l, x + cw / 2, y + 100 + k * 22, 13, PAL.white, 'center', 600));
+    txt(ctx, u.max > 1 ? `niveau ${lvl + 1} / ${u.max}` : 'unique', x + cw / 2, y + 172, 12, GREY, 'center', 600);
+    if (!ui.touch) txt(ctx, `[ ${i + 1} ]`, x + cw / 2, y + 204, 14, PAL.yellow);
+  });
+  if (sim.rerolls > 0) button(ctx, 'reroll', `RELANCER LES CARTES (${sim.rerolls})`, W / 2 - 160, 400, 320, 44, { color: PAL.yellow, size: 14 });
 }
 
 export function drawTitle(ctx, t, save, ui) {
-  ctx.fillStyle = 'rgba(11,13,26,0.78)'; ctx.fillRect(0, 0, W, H);
-  corner(ctx, ui);
-  txt(ctx, 'VIF', W / 2, 190, 150, PAL.white, 'center', 900);
-  ctx.fillStyle = PAL.red; ctx.fillRect(W / 2 - 150, 268, 300, 6);
-  txt(ctx, 'FRÔLE LA MORT. DASHE À TRAVERS.', W / 2, 310, 20, PAL.cyan);
-  txt(ctx, ui.touch && ui.relative ? 'glisse n\'importe où = pousser la visée   ·   tap = dash' : ui.touch ? 'glisse = bouger   ·   touche (même d\'un 2e doigt) = dash' : 'souris = bouger   ·   clic / espace = dash   ·   M = son', W / 2, 350, 14, GREY, 'center', 600);
-  ctx.globalAlpha = blink(t); txt(ctx, ui.portrait ? 'TOURNE TON TÉLÉPHONE' : ui.touch ? 'TOUCHE POUR JOUER' : 'CLIC POUR JOUER', W / 2, 420, 26, PAL.yellow); ctx.globalAlpha = 1;
-  if (save.runs > 0) txt(ctx, `record ${save.best}   ·   ${save.runs} runs`, W / 2, 470, 14, GREY, 'center', 600);
+  veil(ctx, 0.82); corner(ctx, ui); wallet(ctx, save.meta);
+  txt(ctx, 'VIF', W / 2, 130, 120, PAL.white, 'center', 900);
+  ctx.fillStyle = PAL.red; ctx.fillRect(W / 2 - 120, 192, 240, 5);
+  txt(ctx, 'FRÔLE LA MORT. DASHE À TRAVERS.', W / 2, 226, 18, PAL.cyan);
+  if (ui.daily.available) button(ctx, 'daily', `BONUS DU JOUR ${ui.daily.day}/7  ·  +${ui.daily.reward} ◆  ·  RÉCUPÉRER`, W / 2 - 230, 258, 460, 44, { color: PAL.yellow, size: 15 });
+  else txt(ctx, `bonus du jour récupéré  ·  série : jour ${ui.daily.day}/7  ·  reviens demain`, W / 2, 280, 13, GREY, 'center', 600);
+  ctx.globalAlpha = blink(t);
+  button(ctx, 'play', ui.portrait ? 'TOURNE TON TÉLÉPHONE' : 'JOUER', W / 2 - 170, 322, 340, 70, { color: PAL.yellow, size: 30 });
+  ctx.globalAlpha = 1;
+  button(ctx, 'shop', 'ATELIER', W / 2 - 170, 410, 162, 46, { color: PAL.cyan });
+  button(ctx, 'pass', `PASS  ·  ${passTier(save.meta)}/${PASS.tiers.length}`, W / 2 + 8, 410, 162, 46, { color: PAL.cyan });
+  txt(ctx, ui.touch ? (ui.relative ? 'glisse n\'importe où = pousser la visée   ·   tap = dash' : 'glisse = bouger   ·   touche = dash') : 'souris = bouger   ·   clic / espace = dash   ·   M = son', W / 2, 486, 13, GREY, 'center', 600);
+  if (save.runs > 0) txt(ctx, `record ${save.best}   ·   ${save.runs} runs`, W / 2, 510, 13, GREY, 'center', 600);
+}
+
+export function drawShop(ctx, save, ui) {
+  const meta = save.meta;
+  veil(ctx, 0.92); corner(ctx, ui); wallet(ctx, meta);
+  txt(ctx, 'ATELIER', W / 2, 44, 34, PAL.white, 'center', 900);
+  txt(ctx, 'améliorations permanentes, payées en éclats gagnés en jouant', W / 2, 76, 13, GREY, 'center', 600);
+  PERMS.forEach((p, i) => {
+    const y = 104 + i * 62, lvl = permLevel(meta, p.id), cost = permCost(meta, p.id);
+    ctx.fillStyle = PANEL; ctx.fillRect(110, y, 740, 52);
+    txt(ctx, p.name, 130, y + 18, 17, PAL.cyan, 'left', 900);
+    txt(ctx, p.desc, 130, y + 38, 12, PAL.white, 'left', 600);
+    for (let k = 0; k < p.costs.length; k++) { ctx.fillStyle = k < lvl ? PAL.cyan : PAL.ink; ctx.fillRect(560 + k * 22, y + 20, 16, 12); }
+    if (cost === null) txt(ctx, 'MAX', 760, y + 26, 16, GREY);
+    else button(ctx, `buy:${p.id}`, `${cost} ◆`, 680, y + 8, 160, 36, { color: PAL.yellow, enabled: meta.shards >= cost });
+  });
+  txt(ctx, 'COULEUR', 130, 440, 14, GREY, 'left');
+  meta.skins.forEach((id, i) => {
+    const x = 220 + i * 62;
+    ctx.fillStyle = SKINS[id]; ctx.fillRect(x, 422, 46, 36);
+    if (id === meta.skin) { ctx.strokeStyle = PAL.white; ctx.lineWidth = 3; ctx.strokeRect(x - 3, 419, 52, 42); }
+    buttons.push({ id: `skin:${id}`, x, y: 422, w: 46, h: 36 });
+  });
+  button(ctx, 'back', 'RETOUR', W / 2 - 100, 480, 200, 44);
+}
+
+export function drawPass(ctx, save, ui) {
+  const meta = save.meta, tier = passTier(meta), n = PASS.tiers.length, max = n * PASS.xpPerTier;
+  veil(ctx, 0.92); corner(ctx, ui); wallet(ctx, meta);
+  txt(ctx, `PASS  ·  SAISON ${PASS.season}`, W / 2, 44, 34, PAL.white, 'center', 900);
+  txt(ctx, `palier ${tier}/${n}  ·  ${meta.pass.xp}/${max} XP  ·  chaque run rapporte 10 XP + 1 par seconde survécue`, W / 2, 78, 13, GREY, 'center', 600);
+  const x0 = 60, cw = (W - 120) / n;
+  ctx.fillStyle = PAL.ink; ctx.fillRect(x0, 104, W - 120, 8);
+  ctx.fillStyle = PAL.cyan; ctx.fillRect(x0, 104, (W - 120) * (meta.pass.xp / max), 8);
+  txt(ctx, 'GRATUIT', x0, 136, 12, PAL.cyan, 'left');
+  txt(ctx, 'PREMIUM  ·  pas encore en vente', x0, 286, 12, GREY, 'left');
+  PASS.tiers.forEach((t, i) => {
+    const x = x0 + i * cw, got = i < tier;
+    txt(ctx, String(i + 1), x + cw / 2, 124, 11, got ? PAL.cyan : GREY);
+    ctx.fillStyle = PANEL; ctx.fillRect(x + 4, 150, cw - 8, 110);
+    ctx.strokeStyle = got ? PAL.cyan : PAL.ink; ctx.lineWidth = 2; ctx.strokeRect(x + 5, 151, cw - 10, 108);
+    if (t.free.skin) { ctx.fillStyle = SKINS[t.free.skin]; ctx.fillRect(x + cw / 2 - 14, 172, 28, 22); }
+    txt(ctx, rewardLabel(t.free), x + cw / 2, t.free.skin ? 214 : 196, 13, got ? PAL.white : GREY);
+    txt(ctx, got ? 'obtenu' : '', x + cw / 2, 242, 10, PAL.cyan, 'center', 600);
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = PANEL; ctx.fillRect(x + 4, 300, cw - 8, 110);
+    ctx.strokeStyle = PAL.ink; ctx.strokeRect(x + 5, 301, cw - 10, 108);
+    if (t.premium.skin) { ctx.fillStyle = SKINS[t.premium.skin]; ctx.fillRect(x + cw / 2 - 14, 322, 28, 22); }
+    txt(ctx, rewardLabel(t.premium), x + cw / 2, t.premium.skin ? 364 : 346, 13, GREY);
+    ctx.globalAlpha = 1;
+  });
+  button(ctx, 'back', 'RETOUR', W / 2 - 100, 480, 200, 44);
 }
 
 export function drawOver(ctx, t, sim, result, ready, ui) {
-  ctx.fillStyle = 'rgba(11,13,26,0.72)'; ctx.fillRect(0, 0, W, H);
-  corner(ctx, ui);
-  txt(ctx, String(sim.score), W / 2, 170, 120, result.record ? PAL.yellow : PAL.white, 'center', 900);
-  txt(ctx, result.record ? 'NOUVEAU RECORD' : sim.score === result.best ? `record égalé : ${result.best}` : `record ${result.best}  ·  il te manquait ${result.best - sim.score}`, W / 2, 252, 18, result.record ? PAL.yellow : GREY);
+  veil(ctx, 0.76); corner(ctx, ui); wallet(ctx, ui.meta);
+  txt(ctx, String(sim.score), W / 2, 130, 110, result.record ? PAL.yellow : PAL.white, 'center', 900);
+  txt(ctx, result.record ? 'NOUVEAU RECORD' : sim.score === result.best ? `record égalé : ${result.best}` : `record ${result.best}  ·  il te manquait ${result.best - sim.score}`, W / 2, 206, 18, result.record ? PAL.yellow : GREY);
   const stats = [['MULT MAX', `x${sim.maxMult}`], ['KILLS', sim.kills], ['CHAÎNE', `x${sim.bestChain}`], ['FRÔLEMENTS', sim.grazes], ['CLUTCHS', sim.clutches], ['TEMPS', `${sim.t.toFixed(1)}s`]];
   const cw = 140, x0 = W / 2 - (stats.length * cw) / 2 + cw / 2;
-  stats.forEach(([k, v], i) => { txt(ctx, String(v), x0 + i * cw, 320, 26, PAL.cyan); txt(ctx, k, x0 + i * cw, 348, 11, GREY, 'center', 600); });
-  txt(ctx, `run n°${result.n}  ·  tué par ${KILLER[ui.by] || '?'}`, W / 2, 385, 14, PAL.red, 'center', 600);
-  if (ready) { ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? 'TOUCHE POUR REJOUER' : 'R  OU  CLIC  =  REJOUER', W / 2, 440, 26, PAL.yellow); ctx.globalAlpha = 1; }
-  if (!ui.touch) txt(ctx, ui.copied ? 'journal copié' : 'L = copier le journal des runs', W / 2, 490, 12, GREY, 'center', 600);
+  stats.forEach(([k, v], i) => { txt(ctx, String(v), x0 + i * cw, 262, 24, PAL.cyan); txt(ctx, k, x0 + i * cw, 288, 11, GREY, 'center', 600); });
+  txt(ctx, `run n°${result.n}  ·  tué par ${KILLER[ui.by] || '?'}`, W / 2, 322, 13, PAL.red, 'center', 600);
+  const r = result.reward;
+  txt(ctx, `+${r.shards} ◆   ·   +${r.xp} XP de pass (palier ${r.tier}/${PASS.tiers.length})`, W / 2, 354, 16, PAL.yellow);
+  if (r.unlocked.length) txt(ctx, `PALIER ATTEINT : ${r.unlocked.join('  ·  ')}`, W / 2, 380, 14, PAL.cyan);
+  if (ready) {
+    ctx.globalAlpha = blink(t); txt(ctx, ui.touch ? 'TOUCHE POUR REJOUER' : 'R  OU  CLIC  =  REJOUER', W / 2, 428, 26, PAL.yellow); ctx.globalAlpha = 1;
+    button(ctx, 'shop', 'ATELIER', W / 2 - 170, 468, 162, 40, { color: PAL.cyan, size: 14 });
+    button(ctx, 'pass', 'PASS', W / 2 + 8, 468, 162, 40, { color: PAL.cyan, size: 14 });
+  }
+  if (!ui.touch) txt(ctx, ui.copied ? 'journal copié' : 'L = copier le journal', W - 20, H - 26, 11, GREY, 'right', 600);
 }

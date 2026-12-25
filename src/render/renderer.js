@@ -18,7 +18,7 @@ function at(ctx, x, y, angle, alpha, draw) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.globalAlpha = alpha; draw(); ctx.restore();
 }
 
-export function drawWorld(ctx, view, sim, fx, aim) {
+export function drawWorld(ctx, view, sim, fx, aim, skin = PAL.cyan) {
   const [sx, sy] = fxShake(fx);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#07080f'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -66,10 +66,10 @@ export function drawWorld(ctx, view, sim, fx, aim) {
   }
 
   // Sillage du dash à la largeur réelle de ce qui tue (rayon killR), pour qu'un kill « sans contact » se lise.
-  ctx.fillStyle = PAL.cyan;
-  for (const g of fx.ghosts) { ctx.globalAlpha = (g.life / g.max) * 0.16; ctx.beginPath(); ctx.arc(g.x, g.y, CFG.player.killR, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = skin;
+  for (const g of fx.ghosts) { ctx.globalAlpha = (g.life / g.max) * 0.16; ctx.beginPath(); ctx.arc(g.x, g.y, sim.st.killR, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
-  for (const g of fx.ghosts) at(ctx, g.x, g.y, g.a, (g.life / g.max) * 0.5, () => SPRITES.player(ctx, CFG.player.r, true));
+  for (const g of fx.ghosts) at(ctx, g.x, g.y, g.a, (g.life / g.max) * 0.5, () => SPRITES.player(ctx, CFG.player.r, true, skin));
   for (const e of sim.enemies) at(ctx, e.x, e.y, Math.atan2(e.dy, e.dx), e.spawnT > 0 ? 0.25 : 1, () => SPRITES[e.kind](ctx, e.r));
   for (const b of sim.bullets) at(ctx, b.x, b.y, 0, 1, () => SPRITES.bullet(ctx, b.r));
 
@@ -77,13 +77,15 @@ export function drawWorld(ctx, view, sim, fx, aim) {
   const p = sim.player, P = CFG.player;
   if (!sim.over) {
     ctx.strokeStyle = PAL.cyan; ctx.lineWidth = 1; ctx.globalAlpha = 0.14 + fx.pulse;
-    ctx.beginPath(); ctx.arc(p.x, p.y, P.r + CFG.graze.r, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(p.x, p.y, P.r + sim.st.grazeR, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
     const ready = p.dashCd <= 0;
     if (!ready && p.dashT <= 0) {
       ctx.strokeStyle = PAL.white; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p.x, p.y, P.r + 7, -Math.PI / 2, -Math.PI / 2 + (1 - p.dashCd / P.dashCd) * Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y, P.r + 7, -Math.PI / 2, -Math.PI / 2 + (1 - p.dashCd / sim.st.dashCd) * Math.PI * 2); ctx.stroke();
     }
-    at(ctx, p.x, p.y, Math.atan2(p.dy, p.dx), 1, () => SPRITES.player(ctx, P.r, ready || p.dashT > 0));
+    for (let i = 0; i < sim.st.shield; i++) { ctx.strokeStyle = PAL.white; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, P.r + 12 + i * 5, 0, Math.PI * 2); ctx.stroke(); }
+    const blinkOut = p.grace > 0.1 && Math.floor(fx.t * 20) % 2 === 0; // invincibilité du bouclier : le joueur clignote
+    at(ctx, p.x, p.y, Math.atan2(p.dy, p.dx), blinkOut ? 0.35 : 1, () => SPRITES.player(ctx, P.r, ready || p.dashT > 0, skin));
   }
 
   for (const r of fx.rings) {
