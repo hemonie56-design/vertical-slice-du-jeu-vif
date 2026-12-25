@@ -14,6 +14,8 @@ import { initInstall, installState, promptInstall } from './platform/install.js'
 
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 initInstall();
+// Illustration de l'écran titre : facultative, le jeu s'affiche sans elle si elle ne charge pas.
+const art = new Image(); art.src = './assets/keyart.jpg';
 const RETRY_LOCK = 0.4;   // évite de relancer par le clic (ou le tap) de panique donné à la mort
 const RESUME = 0.5;       // pause après un choix de carte, le temps de reprendre la main
 const query = new URLSearchParams(location.search);
@@ -109,7 +111,7 @@ function frame(now) {
   }
   const save = loadSave();
   const ui = { touch: input.touch, relative: input.relative, muted: audioMuted(), variant, portrait: canvas.clientHeight > canvas.clientWidth,
-    by: app.by, copied: app.copied, resume: app.resume, meta: save.meta, daily: daily(), install: installState() };
+    by: app.by, copied: app.copied, resume: app.resume, meta: save.meta, daily: daily(), install: installState(), art: art.complete && art.naturalWidth ? art : null };
   drawWorld(ctx, view, sim, fx, app.state === 'run' && !sim.choice ? { x: input.ax, y: input.ay } : null, SKINS[save.meta.skin]);
   beginUi();
   if (app.state === 'run') { drawHud(ctx, sim, app.best, ui); if (sim.choice) drawChoice(ctx, sim, ui); }

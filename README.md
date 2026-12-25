@@ -1,5 +1,7 @@
 # VIF
 
+![VIF](store/keyart-1920x1080.jpg)
+
 Jeu d'action en arène à un seul point de vie : frôle la mort pour faire monter le multiplicateur, dashe à travers elle pour encaisser.
 
 ## Lancer

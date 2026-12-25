@@ -1,9 +1,10 @@
 // Service worker : rend le jeu jouable hors ligne une fois ouvert une première fois.
 // Réseau d'abord (on a toujours la dernière version en ligne), cache en secours (hors ligne).
 // La liste FILES est vérifiée par scripts/check.mjs : tout fichier du jeu doit y figurer.
-const CACHE = 'vif-cache-v1';
+const CACHE = 'vif-cache-v2';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest',
+  'assets/keyart.jpg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
   'src/audio/sfx.js',
   'src/engine/config.js',

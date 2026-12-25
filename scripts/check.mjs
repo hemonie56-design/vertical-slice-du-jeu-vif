@@ -27,7 +27,7 @@ if (Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length) { conso
 // Hors ligne : sw.js doit lister tous les fichiers du jeu, et rien qui n'existe pas.
 const sw = readFileSync('sw.js', 'utf8');
 const listed = [...sw.slice(sw.indexOf('FILES = ['), sw.indexOf('];')).matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((f) => f !== './');
-const needed = [...walk('src'), ...walk('icons').filter((f) => f.endsWith('.png')), 'index.html', 'manifest.webmanifest'].map((f) => f.split('\\').join('/'));
+const needed = [...walk('src'), ...walk('assets'), ...walk('icons').filter((f) => f.endsWith('.png')), 'index.html', 'manifest.webmanifest'].map((f) => f.split('\\').join('/'));
 const missing = needed.filter((f) => !listed.includes(f)), ghost = listed.filter((f) => !needed.includes(f));
 if (missing.length || ghost.length) { console.error('sw.js : fichiers manquants', missing, 'fichiers inexistants', ghost); process.exit(1); }
 JSON.parse(readFileSync('manifest.webmanifest', 'utf8'));

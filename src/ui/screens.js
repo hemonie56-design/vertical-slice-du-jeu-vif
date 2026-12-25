@@ -65,7 +65,7 @@ export function drawChoice(ctx, sim, ui) {
 }
 
 export function drawTitle(ctx, t, save, ui) {
-  veil(ctx, 0.82); corner(ctx, ui); wallet(ctx, save.meta);
+  if (ui.art) { ctx.drawImage(ui.art, 0, 0, W, H); veil(ctx, 0.66); } else veil(ctx, 0.82); corner(ctx, ui); wallet(ctx, save.meta);
   txt(ctx, 'VIF', W / 2, 130, 120, PAL.white, 'center', 900);
   ctx.fillStyle = PAL.red; ctx.fillRect(W / 2 - 120, 192, 240, 5);
   txt(ctx, 'FRÔLE LA MORT. DASHE À TRAVERS.', W / 2, 226, 18, PAL.cyan);
