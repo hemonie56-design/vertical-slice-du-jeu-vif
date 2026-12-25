@@ -1,5 +1,5 @@
-name = "vif-classement"
-main = "worker.js"
+name = "vertical-slice-du-jeu-vif"
+main = "server/worker.js"
 compatibility_date = "2025-01-01"
 workers_dev = true
 
