@@ -8,15 +8,21 @@ import { levelRules } from './levels.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-// loadout : ce que la progression permanente apporte au départ { heat, shield, rerolls, choices }.
+// loadout : ce que la progression permanente apporte au départ { heat, shield, rerolls, choices, perk, skin }.
+// perk est l'avantage du skin choisi : des ajouts et des multiplications sur les statistiques de la partie.
 export function createSim(seed = 1, loadout = {}, levelId = 'arene') {
-  const heat = Math.min(CFG.heat.max, loadout.heat || 0);
+  const perk = loadout.perk || {};
+  const heat = Math.min(CFG.heat.max, (loadout.heat || 0) + (perk.heat || 0));
+  const st = { grazeR: CFG.graze.r, dashCd: CFG.player.dashCd, dashDist: CFG.player.dashDist, killR: CFG.player.killR, heatDelay: CFG.heat.delay, heatDecay: CFG.heat.decay,
+    grazeHeat: 1, scoreMult: 1, shardMult: 1, enemySpeed: 1, chaserSpeed: 1, shield: loadout.shield || 0, shock: 0, choices: loadout.choices || 3 };
+  if (perk.shieldFor) st.shield += 1; // bouclier de départ qui s'éteint tout seul après perk.shieldFor secondes
+  for (const [k, v] of Object.entries(perk.add || {})) if (k in st) st[k] += v;
+  for (const [k, v] of Object.entries(perk.mul || {})) if (k in st) st[k] *= v;
   return {
     t: 0, seed, rng: makeRng(seed), over: false, nextId: 1,
     player: { x: CFG.W / 2, y: CFG.H / 2, vx: 0, vy: 0, dx: 1, dy: 0, dashT: 0, dashCd: 0, grace: 0 },
     // Statistiques de la run : copiées de la config, puis modifiées par les cartes (engine/upgrades.js).
-    st: { grazeR: CFG.graze.r, dashCd: CFG.player.dashCd, dashDist: CFG.player.dashDist, killR: CFG.player.killR, heatDelay: CFG.heat.delay,
-      grazeHeat: 1, scoreMult: 1, enemySpeed: 1, shield: loadout.shield || 0, shock: 0, choices: loadout.choices || 3 },
+    st, skin: loadout.skin || 'cyan', tempShield: perk.shieldFor || 0,
     lv: levelRules(levelId),
     taken: {}, choice: null, rerolls: loadout.rerolls || 0,
     enemies: [], bullets: [], events: [],
@@ -31,6 +37,7 @@ export function createSim(seed = 1, loadout = {}, levelId = 'arene') {
 export function step(s, input, dt) {
   if (s.over || s.choice) return;
   s.t += dt;
+  if (s.tempShield && s.t >= s.tempShield) { s.tempShield = 0; if (s.st.shield > 0) { s.st.shield--; s.events.push({ type: 'shieldout', x: s.player.x, y: s.player.y }); } }
   const dashing = movePlayer(s, input, dt);
   updateSpawner(s, dt);
   for (const e of s.enemies) updateEnemy(s, e, dt);
@@ -74,7 +81,7 @@ function updateEnemy(s, e, dt) {
   const d = Math.hypot(tx, ty) || 1;
   tx /= d; ty /= d;
   if (e.kind === 'chaser') {
-    const C = CFG.chaser, sp = Math.min(C.speedMax, C.speed + s.t * C.speedRamp) * fast, k = 1 - Math.exp(-C.turn * dt);
+    const C = CFG.chaser, sp = Math.min(C.speedMax, C.speed + s.t * C.speedRamp) * fast * s.st.chaserSpeed, k = 1 - Math.exp(-C.turn * dt);
     e.vx += (tx * sp - e.vx) * k; e.vy += (ty * sp - e.vy) * k;
     e.dx = tx; e.dy = ty;
   } else if (e.kind === 'charger') {
@@ -137,7 +144,7 @@ function collide(s, dashing) {
     const gap = Math.hypot(e.x - p.x, e.y - p.y) - e.r - P.r;
     if (gap <= P.hurtR - P.r) { // contact réel : le cœur du joueur, pas son dessin
       if (s.st.shield > 0) { // le bouclier encaisse : il détruit ce qui a touché et offre 1 s d'invincibilité
-        s.st.shield--; p.grace = 1; e.dead = true;
+        s.st.shield--; s.tempShield = 0; p.grace = 1; e.dead = true; // le bouclier temporaire part en premier
         s.events.push({ type: 'shield', x: p.x, y: p.y, left: s.st.shield });
         return true;
       }
@@ -168,7 +175,7 @@ function collide(s, dashing) {
 function updateHeat(s, dt) {
   s.chainT -= dt;
   s.heatIdle += dt;
-  if (s.heatIdle > s.st.heatDelay) s.heat = Math.max(0, s.heat - CFG.heat.decay * dt);
+  if (s.heatIdle > s.st.heatDelay) s.heat = Math.max(0, s.heat - s.st.heatDecay * dt);
   const m = 1 + Math.floor(s.heat);
   if (m !== s.mult) { s.events.push({ type: m > s.mult ? 'multUp' : 'multDown', mult: m }); s.mult = m; }
   s.maxMult = Math.max(s.maxMult, m);

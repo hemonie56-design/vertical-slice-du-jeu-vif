@@ -11,18 +11,20 @@ export const PERMS = [
   { id: 'carte', name: '4e CARTE', desc: '4 cartes au choix au lieu de 3', costs: [2000] },
 ];
 
-// Skins : une forme et une couleur (jamais rouge ni jaune, réservés aux dangers).
+// Skins : une forme, une couleur (jamais rouge ni jaune, réservés aux dangers) et un style de jeu.
 // how : comment on l'obtient. pass = palier du pass ; cost = achat en éclats ; feat = exploit en jeu ; premium = pas en vente.
+// perk : avantage léger avec sa contrepartie. add s'ajoute et mul multiplie une statistique de la partie (voir s.st dans sim.js),
+// heat = crans de multiplicateur au départ, shieldFor = durée en secondes d'un bouclier de départ. Les skins premium n'ont jamais de perk : on ne vend pas de puissance.
 export const SKINS = {
   cyan: { name: 'VIF', color: '#2ee6d6', shape: 'losange', how: { start: true } },
-  ambre: { name: 'AMBRE', color: '#ffb347', shape: 'losange', how: { pass: 3 } },
-  rose: { name: 'ROSE', color: '#ff7ad9', shape: 'losange', how: { pass: 6 } },
-  givre: { name: 'GIVRE', color: '#f4f6ff', shape: 'losange', how: { pass: 10 } },
-  fleche: { name: 'FLÈCHE', color: '#2ee6d6', shape: 'fleche', how: { cost: 400 } },
-  etoile: { name: 'ÉTOILE', color: '#8ab4ff', shape: 'etoile', how: { cost: 900 } },
-  comete: { name: 'COMÈTE', color: '#f4f6ff', shape: 'orbe', how: { feat: 'atteins le x8', label: 'x8' } },
-  eclair: { name: 'ÉCLAIR', color: '#9dff6a', shape: 'eclair', how: { feat: 'survis 60 s', label: '60 s' } },
-  spectre: { name: 'SPECTRE', color: '#c7b8ff', shape: 'anneau', how: { feat: '7 jours de bonus d\'affilée', label: '7 JOURS' } },
+  ambre: { name: 'AMBRE', color: '#ffb347', shape: 'losange', how: { pass: 3 }, perk: { text: 'le multiplicateur tient 0,5 s de plus', add: { heatDelay: 0.5 } } },
+  rose: { name: 'ROSE', color: '#ff7ad9', shape: 'losange', how: { pass: 6 }, perk: { text: '+10 % d\'éclats gagnés', mul: { shardMult: 1.1 } } },
+  givre: { name: 'GIVRE', color: '#f4f6ff', shape: 'losange', how: { pass: 10 }, perk: { text: 'chasseurs 8 % plus lents, mais score −5 %', mul: { chaserSpeed: 0.92 }, add: { scoreMult: -0.05 } } },
+  fleche: { name: 'FLÈCHE', color: '#2ee6d6', shape: 'fleche', how: { cost: 400 }, perk: { text: 'dash plus long, mais recharge un peu plus lente', add: { dashDist: 35 }, mul: { dashCd: 1.12 } } },
+  etoile: { name: 'ÉTOILE', color: '#8ab4ff', shape: 'etoile', how: { cost: 900 }, perk: { text: 'frôlement plus large, mais dash qui tue moins large', add: { grazeR: 8, killR: -5 } } },
+  comete: { name: 'COMÈTE', color: '#f4f6ff', shape: 'orbe', how: { feat: 'atteins le x8', label: 'x8' }, perk: { text: 'commence à x2, mais le multiplicateur redescend plus vite', heat: 1, mul: { heatDecay: 1.3 } } },
+  eclair: { name: 'ÉCLAIR', color: '#9dff6a', shape: 'eclair', how: { feat: 'survis 60 s', label: '60 s' }, perk: { text: 'dash rechargé plus vite, mais plus court', mul: { dashCd: 0.9 }, add: { dashDist: -30 } } },
+  spectre: { name: 'SPECTRE', color: '#c7b8ff', shape: 'anneau', how: { feat: '7 jours de bonus d\'affilée', label: '7 JOURS' }, perk: { text: 'un bouclier pendant les 20 premières secondes', shieldFor: 20 } },
   violet: { name: 'VIOLET', color: '#a78bfa', shape: 'losange', how: { premium: true } },
   or: { name: 'OR', color: '#e8c36a', shape: 'losange', how: { premium: true } },
   prisme: { name: 'PRISME', color: '#7dffb0', shape: 'etoile', how: { premium: true } },
@@ -88,7 +90,7 @@ export function normalizeMeta(m) {
 }
 
 export const permLevel = (meta, id) => meta.perm[id] || 0;
-export const loadoutFrom = (meta) => ({ heat: permLevel(meta, 'depart'), shield: permLevel(meta, 'garde'), rerolls: permLevel(meta, 'relance'), choices: 3 + permLevel(meta, 'carte') });
+export const loadoutFrom = (meta) => ({ heat: permLevel(meta, 'depart'), shield: permLevel(meta, 'garde'), rerolls: permLevel(meta, 'relance'), choices: 3 + permLevel(meta, 'carte'), perk: (SKINS[meta.skin] && SKINS[meta.skin].perk) || null, skin: meta.skin });
 
 export function permCost(meta, id) {
   const p = PERMS.find((x) => x.id === id);
@@ -162,7 +164,7 @@ export function rollMissions(meta, today) {
 // Ce qu'une partie rapporte. Lu depuis l'état final de la simulation.
 export function runRewards(meta, sim) {
   const base = Math.floor(sim.score / 100) + 3 * sim.maxMult + 2 * Math.floor(sim.t / 10);
-  return { shards: Math.round(base * (1 + 0.1 * permLevel(meta, 'prime'))), xp: 15 + Math.floor(sim.t) + 5 * (sim.maxMult - 1) + Math.min(30, sim.kills || 0) };
+  return { shards: Math.round(base * (1 + 0.1 * permLevel(meta, 'prime')) * ((sim.st && sim.st.shardMult) || 1)), xp: 15 + Math.floor(sim.t) + 5 * (sim.maxMult - 1) + Math.min(30, sim.kills || 0) };
 }
 export function applyRun(meta, sim, today = '') {
   const r = runRewards(meta, sim), before = passTier(meta), missionsDone = [];

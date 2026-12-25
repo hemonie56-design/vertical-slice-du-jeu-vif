@@ -134,7 +134,7 @@ export function drawShop(ctx, save, ui) {
   txt(ctx, 'ATELIER', W / 2, 44, 34, PAL.white, 'center', 900);
   txt(ctx, 'améliorations permanentes, payées en éclats gagnés en jouant', W / 2, 76, 13, GREY, 'center', 600);
   PERMS.forEach((p, i) => {
-    const y = 104 + i * 62, lvl = permLevel(meta, p.id), cost = permCost(meta, p.id);
+    const y = 100 + i * 58, lvl = permLevel(meta, p.id), cost = permCost(meta, p.id);
     ctx.fillStyle = PANEL; ctx.fillRect(110, y, 740, 52);
     txt(ctx, p.name, 130, y + 18, 17, PAL.cyan, 'left', 900);
     txt(ctx, p.desc, 130, y + 38, 12, PAL.white, 'left', 600);
@@ -142,17 +142,23 @@ export function drawShop(ctx, save, ui) {
     if (cost === null) txt(ctx, 'MAX', 760, y + 26, 16, GREY);
     else button(ctx, `buy:${p.id}`, `${cost} ◆`, 680, y + 8, 160, 36, { color: PAL.yellow, enabled: meta.shards >= cost });
   });
-  txt(ctx, 'SKINS', 110, 432, 14, GREY, 'left');
+  txt(ctx, 'SKINS', 110, 418, 14, GREY, 'left');
   SHOP_SKINS.forEach((id, i) => {
-    const k = SKINS[id], x = 178 + i * 75, own = meta.skins.includes(id), can = !own && k.how.cost && meta.shards >= k.how.cost;
-    ctx.fillStyle = PANEL; ctx.fillRect(x, 414, 66, 50);
-    ctx.strokeStyle = id === meta.skin ? PAL.white : can ? PAL.yellow : PAL.ink; ctx.lineWidth = id === meta.skin ? 3 : 2; ctx.strokeRect(x + 1, 415, 64, 48);
-    skinIcon(ctx, id, x + 31, 432, 1.5, own ? 1 : 0.35);
+    const k = SKINS[id], x = 178 + i * 75, own = meta.skins.includes(id), focus = id === ui.skinFocus;
+    ctx.fillStyle = PANEL; ctx.fillRect(x, 394, 66, 50);
+    ctx.strokeStyle = id === meta.skin ? PAL.white : focus ? PAL.yellow : PAL.ink; ctx.lineWidth = id === meta.skin || focus ? 3 : 2; ctx.strokeRect(x + 1, 395, 64, 48);
+    skinIcon(ctx, id, x + 31, 412, 1.5, own ? 1 : 0.35);
     const how = own ? k.name : k.how.cost ? `${k.how.cost} ◆` : k.how.pass ? `PASS ${k.how.pass}` : k.how.label;
-    txt(ctx, how, x + 33, 455, 9, own ? PAL.white : can ? PAL.yellow : GREY, 'center', 700);
-    if (own || can) buttons.push({ id: `skin:${id}`, x, y: 414, w: 66, h: 50 });
+    txt(ctx, how, x + 33, 435, 9, own ? PAL.white : GREY, 'center', 700);
+    buttons.push({ id: `skin:${id}`, x, y: 394, w: 66, h: 50 });
   });
-  button(ctx, 'back', 'RETOUR', W / 2 - 100, 480, 200, 44);
+  // Fiche du skin regardé : son style de jeu, et comment l'obtenir s'il manque.
+  const f = SKINS[ui.skinFocus] || SKINS[meta.skin], fid = SKINS[ui.skinFocus] ? ui.skinFocus : meta.skin, owned = meta.skins.includes(fid);
+  const need = owned ? '' : f.how.cost ? '' : f.how.pass ? `  ·  à gagner au palier ${f.how.pass} du pass` : `  ·  à gagner : ${f.how.feat}`;
+  const buyable = !owned && f.how.cost;
+  txt(ctx, `${f.name} : ${f.perk ? f.perk.text : 'aucun effet, le style de référence'}${need}`, buyable ? W / 2 - 90 : W / 2, 464, 12, owned ? PAL.white : GREY, 'center', 600);
+  if (buyable) button(ctx, `buyskin:${fid}`, `ACHETER ${f.how.cost} ◆`, W / 2 + 200, 450, 170, 28, { color: PAL.yellow, size: 12, enabled: meta.shards >= f.how.cost });
+  button(ctx, 'back', 'RETOUR', W / 2 - 100, 488, 200, 40);
 }
 
 export function drawPass(ctx, save, ui) {
@@ -192,7 +198,7 @@ export function drawOver(ctx, t, sim, result, ready, ui) {
   const stats = [['MULT MAX', `x${sim.maxMult}`], ['KILLS', sim.kills], ['CHAÎNE', `x${sim.bestChain}`], ['FRÔLEMENTS', sim.grazes], ['CLUTCHS', sim.clutches], ['TEMPS', `${sim.t.toFixed(1)}s`]];
   const cw = 140, x0 = W / 2 - (stats.length * cw) / 2 + cw / 2;
   stats.forEach(([k, v], i) => { txt(ctx, String(v), x0 + i * cw, 262, 24, PAL.cyan); txt(ctx, k, x0 + i * cw, 288, 11, GREY, 'center', 600); });
-  txt(ctx, `run n°${result.n}  ·  tué par ${KILLER[ui.by] || '?'}`, W / 2, 322, 13, PAL.red, 'center', 600);
+  txt(ctx, `run n°${result.n}  ·  skin ${SKINS[sim.skin] ? SKINS[sim.skin].name : 'VIF'}  ·  tué par ${KILLER[ui.by] || '?'}`, W / 2, 322, 13, PAL.red, 'center', 600);
   const r = result.reward, pi = r.pass;
   txt(ctx, `+${r.shards} ◆   ·   +${r.xp} XP`, W / 2, 350, 16, PAL.yellow);
   passBar(ctx, pi, W / 2 - 200, 368, 400);

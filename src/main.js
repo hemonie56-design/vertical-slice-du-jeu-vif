@@ -22,7 +22,7 @@ const query = new URLSearchParams(location.search);
 let view = fitView(canvas);
 const input = createInput(canvas, () => view, query.get('touch') === 'rel');
 const variant = setVariant(query.get('v') || 'A');
-const app = { state: 'title', from: 'title', variant, sim: createSim(1), fx: createFx(), result: null, by: '', copied: false, overT: 0, resume: 0, acc: 0, best: 0 };
+const app = { state: 'title', from: 'title', variant, sim: createSim(1), fx: createFx(), result: null, by: '', copied: false, skinFocus: '', overT: 0, resume: 0, acc: 0, best: 0 };
 
 function startRun() {
   app.sim = createSim((Math.random() * 2 ** 32) >>> 0, loadoutFrom(loadSave().meta), loadSave().meta.level);
@@ -46,7 +46,7 @@ function drain() {
   }
   sim.events.length = 0;
 }
-const open = (screen) => { app.from = app.state === 'over' ? 'over' : 'title'; app.state = screen; sfxEvent({ type: 'ui' }); };
+const open = (screen) => { app.skinFocus = loadSave().meta.skin; app.from = app.state === 'over' ? 'over' : 'title'; app.state = screen; sfxEvent({ type: 'ui' }); };
 
 input.onGesture = audioUnlock;
 input.onAction = (pos) => {
@@ -68,7 +68,8 @@ input.onAction = (pos) => {
   } else if (app.state === 'shop' || app.state === 'pass') {
     if (id === 'back') app.state = app.from;
     else if (id && id.startsWith('buy:')) { if (buy(id.slice(4))) sfxEvent({ type: 'reward' }); }
-    else if (id && id.startsWith('skin:')) { if (setSkin(id.slice(5))) sfxEvent({ type: 'ui' }); else if (purchaseSkin(id.slice(5))) sfxEvent({ type: 'reward' }); }
+    else if (id && id.startsWith('skin:')) { app.skinFocus = id.slice(5); setSkin(app.skinFocus); sfxEvent({ type: 'ui' }); } // posséder = choisir ; sinon on regarde sa fiche
+    else if (id && id.startsWith('buyskin:')) { if (purchaseSkin(id.slice(8))) sfxEvent({ type: 'reward' }); }
     else if (id && id.startsWith('claim:')) { if (claimPass(Number(id.slice(6)))) sfxEvent({ type: 'reward' }); }
   } else if (app.state === 'over' && app.overT > RETRY_LOCK) {
     if (id === 'shop' || id === 'pass') open(id); else startRun();
@@ -113,7 +114,7 @@ function frame(now) {
   }
   const save = loadSave();
   const ui = { touch: input.touch, relative: input.relative, muted: audioMuted(), variant, portrait: canvas.clientHeight > canvas.clientWidth,
-    by: app.by, copied: app.copied, resume: app.resume, meta: save.meta, daily: daily(), missions: missions(), install: installState(), art: art.complete && art.naturalWidth ? art : null };
+    by: app.by, copied: app.copied, resume: app.resume, meta: save.meta, daily: daily(), missions: missions(), skinFocus: app.skinFocus, install: installState(), art: art.complete && art.naturalWidth ? art : null };
   drawWorld(ctx, view, sim, fx, app.state === 'run' && !sim.choice ? { x: input.ax, y: input.ay } : null, SKINS[save.meta.skin]);
   beginUi();
   if (app.state === 'run') { drawHud(ctx, sim, app.best, ui); if (sim.choice) drawChoice(ctx, sim, ui); }

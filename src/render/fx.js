@@ -39,6 +39,7 @@ export function fxEvent(fx, ev) {
       text(fx, ev.x, ev.y - 26, `CLUTCH +${ev.pts}`, PAL.cyan, 18);
       fx.slow = 0.25; fx.pulse = 0.3; fx.flash = 0.12; fx.flashColor = PAL.cyan; break;
     case 'multUp': fx.pulse = 0.4; break;
+    case 'shieldout': ring(fx, ev.x, ev.y, PAL.white, 60, 0.3); text(fx, ev.x, ev.y - 30, 'BOUCLIER ÉTEINT', PAL.white, 14); break;
     case 'shield':
       burst(fx, ev.x, ev.y, 30, PAL.white, 420, 0.6, 4); ring(fx, ev.x, ev.y, PAL.white, 140, 0.45);
       text(fx, ev.x, ev.y - 30, 'BOUCLIER BRISÉ', PAL.white, 18);

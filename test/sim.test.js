@@ -263,7 +263,7 @@ test('atelier : on ne paie que si on a assez, et jamais au-delà du niveau max',
   assert.equal(M.permCost(m, 'garde'), null);
   m.shards = 9999; assert.equal(M.buyPerm(m, 'garde'), false, 'niveau max'); assert.equal(m.shards, 9999);
   assert.equal(M.buyPerm(m, 'inconnu'), false);
-  assert.deepEqual(M.loadoutFrom(m), { heat: 0, shield: 1, rerolls: 0, choices: 3 });
+  assert.deepEqual(M.loadoutFrom(m), { heat: 0, shield: 1, rerolls: 0, choices: 3, perk: null, skin: 'cyan' });
 });
 
 test('pass : paliers progressifs, récompense prise à la main et une seule fois, voie premium jamais', () => {
@@ -339,4 +339,45 @@ test('skins : achat, exploits, et jamais de rouge ni de jaune', () => {
   const d = M.newMeta(); for (let i = 1; i <= 7; i++) M.claimDaily(d, `j${i}`, `j${i - 1}`); assert.ok(d.skins.includes('spectre'));
   for (const [id, k] of Object.entries(M.SKINS)) { const [R, G, B] = [1, 3, 5].map((i) => parseInt(k.color.slice(i, i + 2), 16));
     assert.ok(!(R > 220 && G < 110), `${id} trop proche du rouge des ennemis`); assert.ok(!(R > 240 && G > 190 && B < 110), `${id} trop proche du jaune des balles`); }
+});
+
+test('skins : chaque avantage a sa contrepartie, les skins premium n\'en ont aucun', () => {
+  const base = createSim(1).st;
+  for (const [id, k] of Object.entries(M.SKINS)) {
+    if (k.how.premium || k.how.start) { assert.equal(k.perk, undefined, `${id} ne doit donner aucun avantage`); continue; }
+    assert.ok(k.perk && k.perk.text, `${id} : effet décrit`);
+    const st = createSim(1, { perk: k.perk }).st;
+    if (k.perk.shieldFor) continue;
+    for (const key of [...Object.keys(k.perk.add || {}), ...Object.keys(k.perk.mul || {})]) { assert.ok(key in base, `${id} : statistique inconnue ${key}`); assert.notEqual(st[key], base[key], `${id} : ${key} inchangé`); }
+  }
+  const s = (id) => createSim(1, M.loadoutFrom({ ...M.newMeta(), skin: id, skins: [id] }));
+  assert.deepEqual([s('comete').mult, s('spectre').st.shield, s('cyan').mult], [2, 1, 1]);
+  assert.ok(s('fleche').st.dashDist > base.dashDist && s('fleche').st.dashCd > base.dashCd);
+  assert.ok(s('eclair').st.dashCd < base.dashCd && s('eclair').st.dashDist < base.dashDist);
+  assert.ok(s('etoile').st.grazeR > base.grazeR && s('etoile').st.killR < base.killR);
+  assert.ok(Math.abs(s('givre').st.scoreMult - 0.95) < 1e-9); assert.equal(s('spectre').st.scoreMult, 1);
+  assert.equal(s('or').st.scoreMult, 1);
+});
+
+test('skins : ROSE rapporte 10 % d\'éclats en plus, et rien d\'autre', () => {
+  const m = M.newMeta(), run = (id) => ({ score: 5000, maxMult: 4, t: 50, kills: 10, st: createSim(1, { perk: M.SKINS[id].perk }).st });
+  assert.equal(M.runRewards(m, run('rose')).shards, Math.round(M.runRewards(m, run('cyan')).shards * 1.1));
+  assert.equal(M.runRewards(m, run('rose')).xp, M.runRewards(m, run('cyan')).xp);
+});
+
+test('skins : avec toutes les cartes cumulées, chaque skin reste dans des bornes jouables', () => {
+  for (const [id, k] of Object.entries(M.SKINS)) {
+    const s = createSim(1, { perk: k.perk }); for (const u of UPGRADES) for (let i = 0; i < u.max; i++) u.apply(s.st);
+    assert.ok(s.st.dashCd >= 0.4, `${id} : dash ${s.st.dashCd.toFixed(2)} s`); assert.ok(s.st.grazeR <= 62 && s.st.killR >= 15 && s.st.dashDist >= 150, id);
+    assert.ok(s.st.scoreMult > 0.5 && s.st.scoreMult <= 3, id);
+    assert.ok((s.st.dashDist / CFG.player.dashTime) * DT < s.st.killR + CFG.chaser.r, `${id} : le dash saute par-dessus un ennemi`);
+  }
+});
+
+test('SPECTRE : le bouclier de départ s\'éteint à 20 s, sans emporter un bouclier gagné par une carte', () => {
+  const run = (extra) => { const s = createSim(1, { perk: M.SKINS.spectre.perk }); s.st.shield += extra; s.spawnT = 1e9; s.waveT = 1e9;
+    const seen = []; for (let i = 0; i < 21 / DT; i++) { if (s.choice) choose(s, 0); step(s, still(s), DT); for (const e of s.events) seen.push(e.type); s.events.length = 0; if (i === Math.floor(19 / DT)) seen.push(`à19:${s.st.shield}`); }
+    return { left: s.st.shield, seen }; };
+  const a = run(0); assert.equal(a.left, 0); assert.ok(a.seen.includes('à19:1') && a.seen.includes('shieldout'));
+  assert.equal(run(1).left, 1, 'le bouclier de carte reste');
 });
